@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Cliente {
+  id           String       @id @default(cuid())
+  name         String
+  company      String?
+  address      String?
+  postalCode   String?
+  city         String?
+  province     String?
+  phone1       String?
+  phone2       String?
+  email        String?
+  notes        String?
+  expedientes  Expediente[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model Operario {
+  id           String       @id @default(cuid())
+  name         String
+  specialty    String?
+  availability String?
+  phone        String?
+  email        String?
+  notes        String?
+  expedientes  Expediente[]
+  citas        Cita[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model Expediente {
+  id                String       @id @default(cuid())
+  numeroExpediente  String?
+  company           String
+  insured           String
+  address           String
+  postalCode        String?
+  city              String?
+  province          String?
+  phone             String
+  phone2            String?
+  email             String?
+  oficio            String
+  operario          String
+  operarioId        String?
+  state             String
+  visitDate         String
+  visitTime         String?
+  priority          String
+  notes             String?
+  clientId          String?
+  client            Cliente?     @relation(fields: [clientId], references: [id])
+  operarioRef       Operario?    @relation(fields: [operarioId], references: [id])
+  actuaciones       Actuacion[]
+  fotografias       Fotografia[]
+  presupuesto       Presupuesto?
+  factura           Factura?
+  citas             Cita[]
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+}
+
+model Actuacion {
+  id            String      @id @default(cuid())
+  expedienteId  String
+  expediente    Expediente  @relation(fields: [expedienteId], references: [id])
+  fecha         String
+  hora          String
+  usuario       String
+  descripcion   String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Fotografia {
+  id            String      @id @default(cuid())
+  expedienteId  String
+  expediente    Expediente  @relation(fields: [expedienteId], references: [id])
+  nombre        String
+  url           String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Presupuesto {
+  id            String      @id @default(cuid())
+  expedienteId  String      @unique
+  expediente    Expediente  @relation(fields: [expedienteId], references: [id])
+  importe       String?
+  estado        String?
+  observaciones String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Factura {
+  id            String      @id @default(cuid())
+  expedienteId  String      @unique
+  expediente    Expediente  @relation(fields: [expedienteId], references: [id])
+  numero        String?
+  importe       String?
+  estado        String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+model Cita {
+  id            String      @id @default(cuid())
+  title         String
+  date          String
+  time          String
+  type          String?
+  expedienteId  String?
+  expediente    Expediente? @relation(fields: [expedienteId], references: [id])
+  operarioId    String?
+  operario      Operario?   @relation(fields: [operarioId], references: [id])
+  clientId      String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
