@@ -85,6 +85,8 @@ model Fotografia {
   id            String      @id @default(cuid())
   expedienteId  String
   expediente    Expediente  @relation(fields: [expedienteId], references: [id])
+  categoria     String
+  filename      String
   nombre        String
   url           String?
   createdAt     DateTime    @default(now())

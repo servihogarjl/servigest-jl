@@ -7,6 +7,7 @@ export async function POST(request: Request) {
 
     const expediente = await prisma.expediente.create({
       data: {
+        numeroExpediente: body.numeroExpediente ?? "",
         company: body.company ?? "",
         insured: body.insured ?? "",
         address: body.address ?? "",
@@ -18,24 +19,32 @@ export async function POST(request: Request) {
         email: body.email ?? "",
         oficio: body.oficio ?? "",
         operario: body.operario ?? "",
-        operarioId: body.operarioId ?? null,
-        state: body.state ?? "Nuevo",
+        operarioId: body.operarioId || undefined,
+        state: body.state ?? "",
         visitDate: body.visitDate ?? "",
         visitTime: body.visitTime ?? "",
-        priority: body.priority ?? "Media",
+        priority: body.priority ?? "",
         notes: body.notes ?? "",
-        numeroExpediente: body.expedienteNumber ?? null,
-        client: body.clientId
-          ? {
-              connect: { id: body.clientId },
-            }
-          : undefined,
+        clientId: body.clientId ?? null,
       },
     });
 
-    return NextResponse.json({ success: true, expediente });
-  } catch (error) {
-    console.error("Error creating expediente", error);
-    return NextResponse.json({ success: false, error: "No se pudo guardar el expediente" }, { status: 500 });
+    return NextResponse.json({
+      success: true,
+      expediente,
+    });
+
+  } catch (error: any) {
+    console.error("ERROR COMPLETO:", error);
+
+    return NextResponse.json(
+      {
+        success: false,
+        error: String(error),
+        message: error?.message,
+        stack: error?.stack,
+      },
+      { status: 500 }
+    );
   }
 }

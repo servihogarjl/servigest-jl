@@ -2,9 +2,64 @@
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import type { Expediente } from "../../erp-data";
 import { useErp } from "../../providers";
+
+type TimelineEntry = {
+  id: string;
+  description: string;
+  date: string;
+  time: string;
+  user: string;
+};
+
+type LocalActuacion = {
+  id: string;
+  fecha: string;
+  horaInicio: string;
+  horaFin: string;
+  operario: string;
+  trabajoRealizado: string;
+  materialUtilizado: string;
+  estadoActuacion: "Pendiente" | "En curso" | "Finalizada";
+  observaciones: string;
+};
+
+type PhotoCategory = "antes" | "durante" | "despues" | "facturas" | "documentacion" | "firma";
+
+type LocalPhoto = {
+  id: string;
+  expedienteId: string;
+  categoria: PhotoCategory;
+  filename: string;
+  url: string;
+  createdAt: string;
+};
+
+const photoCategories: Array<{ key: PhotoCategory; label: string }> = [
+  { key: "antes", label: "Antes" },
+  { key: "durante", label: "Durante reparación" },
+  { key: "despues", label: "Después" },
+  { key: "facturas", label: "Facturas" },
+  { key: "documentacion", label: "Documentación" },
+  { key: "firma", label: "Firma cliente" },
+];
+
+const APP_USER = "Juan López";
+
+const formatDate = (value: Date) =>
+  new Intl.DateTimeFormat("es-ES", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(value);
+
+const formatTime = (value: Date) =>
+  new Intl.DateTimeFormat("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(value);
 
 const navigation = [
   { label: "Dashboard", href: "/", icon: "▣" },
@@ -29,29 +84,191 @@ const tabs = [
 
 export default function ExpedienteDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { expedientes, operarios, updateExpediente, addActuacion: addActuacionToStore, closeExpediente, assignOperarioToExpediente } = useErp();
-  const baseExpediente = expedientes.find((item) => item.id === id);
-
+  const { expedientes, operarios, updateExpediente, closeExpediente, assignOperarioToExpediente } = useErp();
+  const baseExpediente = expedientes.find((item) => {
+    const numeroExpediente = Reflect.get(item as object, "numeroExpediente");
+    return item.id === id || numeroExpediente === id;
+  });
   if (!baseExpediente) {
     notFound();
   }
 
+  const realExpedienteId = baseExpediente.id;
+
   const [expediente, setExpediente] = useState(baseExpediente);
   const [activeTab, setActiveTab] = useState("Resumen");
+  const [isEditing, setIsEditing] = useState(false);
+  const [beforeEdit, setBeforeEdit] = useState<Expediente | null>(null);
   const [showActuacionForm, setShowActuacionForm] = useState(false);
+  const [editingActuacionId, setEditingActuacionId] = useState<string | null>(null);
   const [newActuacion, setNewActuacion] = useState({
     fecha: "",
-    hora: "",
-    usuario: "",
-    descripcion: "",
+    horaInicio: "",
+    horaFin: "",
+    operario: operarios[0]?.name ?? "",
+    trabajoRealizado: "",
+    materialUtilizado: "",
+    estadoActuacion: "Pendiente" as LocalActuacion["estadoActuacion"],
+    observaciones: "",
   });
+  const [actuaciones, setActuaciones] = useState<LocalActuacion[]>(
+    (baseExpediente.actuaciones || []).map((actuacion, index) => ({
+      id: `legacy-${index}`,
+      fecha: actuacion.fecha,
+      horaInicio: actuacion.hora,
+      horaFin: "",
+      operario: actuacion.usuario,
+      trabajoRealizado: actuacion.descripcion,
+      materialUtilizado: "",
+      estadoActuacion: "Finalizada",
+      observaciones: "",
+    }))
+  );
+  const [timeline, setTimeline] = useState<TimelineEntry[]>([]);
+  const [photosByCategory, setPhotosByCategory] = useState<Record<PhotoCategory, LocalPhoto[]>>({
+    antes: [],
+    durante: [],
+    despues: [],
+    facturas: [],
+    documentacion: [],
+    firma: [],
+  });
+  const [expandedPhoto, setExpandedPhoto] = useState<LocalPhoto | null>(null);
+  const [photosLoading, setPhotosLoading] = useState(false);
+
+  useEffect(() => {
+    const now = new Date();
+    setTimeline([
+      {
+        id: `${Date.now()}-opened`,
+        description: "Se abre el expediente.",
+        date: formatDate(now),
+        time: formatTime(now),
+        user: APP_USER,
+      },
+    ]);
+  }, []);
+
+  useEffect(() => {
+    const loadPhotos = async () => {
+    if (!realExpedienteId) {
+    return;
+}
+        
+
+      setPhotosLoading(true);
+      try {
+       const response = await fetch(
+    
+    `/api/fotografias?expedienteId=${encodeURIComponent(realExpedienteId)}`
+);
+const payload = await response.json();
+
+        if (!response.ok || !payload.success || !Array.isArray(payload.fotografias)) {
+          return;
+        }
+
+        const nextPhotos: Record<PhotoCategory, LocalPhoto[]> = {
+          antes: [],
+          durante: [],
+          despues: [],
+          facturas: [],
+          documentacion: [],
+          firma: [],
+        };
+
+        for (const item of payload.fotografias as Array<Omit<LocalPhoto, "categoria"> & { categoria: string }>) {
+          if (!photoCategories.some((category) => category.key === item.categoria)) {
+            continue;
+          }
+
+          const category = item.categoria as PhotoCategory;
+          nextPhotos[category].push({
+            id: item.id,
+            expedienteId: item.expedienteId,
+            categoria: category,
+            filename: item.filename,
+            url: item.url,
+            createdAt: item.createdAt,
+          });
+        }
+
+        setPhotosByCategory(nextPhotos);
+      } finally {
+        setPhotosLoading(false);
+      }
+    };
+
+    void loadPhotos();
+  }, [realExpedienteId]);
 
   const handleSummaryChange = (field: keyof Expediente, value: string) => {
     setExpediente((current) => ({ ...current, [field]: value } as Expediente));
   };
 
+  const addTimelineEntry = (description: string, user = APP_USER) => {
+    const now = new Date();
+    setTimeline((current) => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        description,
+        date: formatDate(now),
+        time: formatTime(now),
+        user,
+      },
+      ...current,
+    ]);
+  };
+
+  const resetActuacionForm = () => {
+    setNewActuacion({
+      fecha: "",
+      horaInicio: "",
+      horaFin: "",
+      operario: operarios[0]?.name ?? "",
+      trabajoRealizado: "",
+      materialUtilizado: "",
+      estadoActuacion: "Pendiente",
+      observaciones: "",
+    });
+    setEditingActuacionId(null);
+  };
+
+  const syncActuaciones = (nextActuaciones: LocalActuacion[]) => {
+    const nextExpediente = {
+      ...expediente,
+      actuaciones: nextActuaciones.map((actuacion) => ({
+        fecha: actuacion.fecha,
+        hora: actuacion.horaInicio,
+        usuario: actuacion.operario,
+        descripcion: actuacion.trabajoRealizado,
+      })),
+    };
+
+    setActuaciones(nextActuaciones);
+    setExpediente(nextExpediente);
+    updateExpediente(nextExpediente);
+  };
+
   const handleSaveChanges = () => {
+    const source = beforeEdit ?? expediente;
+
+    if (source.state !== expediente.state) {
+      addTimelineEntry(`Estado cambiado a ${expediente.state}.`);
+    }
+    if (source.operario !== expediente.operario) {
+      addTimelineEntry("Operario asignado.");
+    }
+    if (source.visitDate !== expediente.visitDate) {
+      addTimelineEntry("Fecha de visita modificada.");
+    }
+    if ((source.notes || "") !== (expediente.notes || "")) {
+      addTimelineEntry("Observaciones modificadas.");
+    }
+
     updateExpediente(expediente);
+    setIsEditing(false);
+    setBeforeEdit(null);
   };
 
   const handleCloseExpediente = () => {
@@ -68,25 +285,163 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
   };
 
   const addActuacion = () => {
-    if (!newActuacion.fecha || !newActuacion.hora || !newActuacion.usuario || !newActuacion.descripcion) {
+    alert("BOTÓN GUARDAR PULSADO");
+    if (!newActuacion.horaInicio || !newActuacion.operario) {
       return;
     }
 
-    const nuevaActuacion = {
+    const nuevaActuacion: LocalActuacion = {
+      id: editingActuacionId ?? crypto.randomUUID(),
       fecha: newActuacion.fecha,
-      hora: newActuacion.hora,
-      usuario: newActuacion.usuario,
-      descripcion: newActuacion.descripcion,
+      horaInicio: newActuacion.horaInicio,
+      horaFin: newActuacion.horaFin,
+      operario: newActuacion.operario,
+      trabajoRealizado: newActuacion.trabajoRealizado,
+      materialUtilizado: newActuacion.materialUtilizado,
+      estadoActuacion: newActuacion.estadoActuacion,
+      observaciones: newActuacion.observaciones,
     };
 
-    addActuacionToStore(expediente.id, nuevaActuacion);
-    setExpediente((current) => ({
-      ...current,
-      actuaciones: [...current.actuaciones, nuevaActuacion],
-    }));
-    setNewActuacion({ fecha: "", hora: "", usuario: "", descripcion: "" });
+    const nextActuaciones = editingActuacionId
+      ? actuaciones.map((item) => (item.id === editingActuacionId ? nuevaActuacion : item))
+      : [nuevaActuacion, ...actuaciones];
+
+    const nextExpediente = {
+      ...expediente,
+      actuaciones: nextActuaciones.map((actuacion) => ({
+        fecha: actuacion.fecha,
+        hora: actuacion.horaInicio,
+        usuario: actuacion.operario,
+        descripcion: actuacion.trabajoRealizado,
+      })),
+    };
+
+    setActuaciones(nextActuaciones);
+    setExpediente(nextExpediente);
+    updateExpediente(nextExpediente);
+
+    if (editingActuacionId) {
+      addTimelineEntry("Actuación modificada.");
+    } else {
+      addTimelineEntry("Actuación añadida.");
+    }
+
+    resetActuacionForm();
     setShowActuacionForm(false);
   };
+
+  const handleEditActuacion = (actuacion: LocalActuacion) => {
+    setEditingActuacionId(actuacion.id);
+    setNewActuacion({
+      fecha: actuacion.fecha,
+      horaInicio: actuacion.horaInicio,
+      horaFin: actuacion.horaFin,
+      operario: actuacion.operario,
+      trabajoRealizado: actuacion.trabajoRealizado,
+      materialUtilizado: actuacion.materialUtilizado,
+      estadoActuacion: actuacion.estadoActuacion,
+      observaciones: actuacion.observaciones,
+    });
+    setShowActuacionForm(true);
+  };
+
+  const handleDuplicateActuacion = (actuacion: LocalActuacion) => {
+    const duplicated: LocalActuacion = {
+      ...actuacion,
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    };
+    syncActuaciones([duplicated, ...actuaciones]);
+    addTimelineEntry("Actuación duplicada.");
+  };
+
+  const handleDeleteActuacion = (actuacionId: string) => {
+    const confirmed = window.confirm("¿Eliminar actuación? Esta acción no se puede deshacer.");
+    if (!confirmed) return;
+
+    syncActuaciones(actuaciones.filter((item) => item.id !== actuacionId));
+    if (editingActuacionId === actuacionId) {
+      resetActuacionForm();
+      setShowActuacionForm(false);
+    }
+    addTimelineEntry("Actuación eliminada.");
+  };
+
+  const getEstadoBadgeClass = (estado: LocalActuacion["estadoActuacion"]) => {
+    if (estado === "Finalizada") return "bg-emerald-500/10 text-emerald-300";
+    if (estado === "En curso") return "bg-amber-500/10 text-amber-300";
+    return "bg-slate-700/60 text-slate-200";
+  };
+
+  const handleAddPhotos = async (category: PhotoCategory, files: FileList | null) => {
+    if (!files?.length || !realExpedienteId) return;
+
+    setPhotosLoading(true);
+    try {
+      const uploads = Array.from(files).map(async (file) => {
+        const formData = new FormData();
+        formData.set("expedienteId", realExpedienteId);
+        formData.append("categoria", category);
+        formData.append("file", file);
+
+        const response = await fetch("/api/fotografias", {
+          method: "POST",
+          body: formData,
+        });
+
+        const payload = await response.json();
+        if (!response.ok || !payload.success || !payload.fotografia) {
+          throw new Error("Error al subir fotografía");
+        }
+
+        return payload.fotografia as LocalPhoto;
+      });
+
+      const uploaded = await Promise.all(uploads);
+      setPhotosByCategory((current) => ({
+        ...current,
+        [category]: [...uploaded, ...current[category]],
+      }));
+    } catch {
+      window.alert("No se pudieron subir una o más fotografías.");
+    } finally {
+      setPhotosLoading(false);
+    }
+  };
+
+  const handleDeletePhoto = async (category: PhotoCategory, photoId: string) => {
+    const confirmed = window.confirm("¿Eliminar fotografía?");
+    if (!confirmed) return;
+
+    const response = await fetch(`/api/fotografias/${photoId}`, { method: "DELETE" });
+    if (!response.ok) {
+      window.alert("No se pudo eliminar la fotografía.");
+      return;
+    }
+
+    setPhotosByCategory((current) => ({
+      ...current,
+      [category]: current[category].filter((item) => item.id !== photoId),
+    }));
+    setExpandedPhoto((current) => (current?.id === photoId ? null : current));
+  };
+
+  const markBudgetCreated = () => {
+    setExpediente((current) => ({ ...current, presupuesto: "Creado" }));
+  };
+
+  const markReportGenerated = () => {
+    setExpediente((current) => ({ ...current, informes: "Generado" }));
+  };
+
+  const markInvoiceCreated = () => {
+    setExpediente((current) => ({ ...current, facturacion: "Creada" }));
+  };
+
+  const sanitizePhone = (value?: string) => (value || "").replace(/[^\d+]/g, "");
+  const whatsappUrl = sanitizePhone(expediente.phone) ? `https://wa.me/${sanitizePhone(expediente.phone).replace(/^\+/, "")}` : "";
+  const callUrl = sanitizePhone(expediente.phone) ? `tel:${sanitizePhone(expediente.phone)}` : "";
+  const mapsQuery = [expediente.address, expediente.city, expediente.province].filter(Boolean).join(", ");
+  const mapsUrl = mapsQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}` : "";
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -162,6 +517,56 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
                     <p className="text-lg font-semibold text-white">{expediente.state}</p>
                   </div>
                   <button
+                    onClick={() => {
+                      setActiveTab("Resumen");
+                      setBeforeEdit({ ...expediente });
+                      setIsEditing(true);
+                    }}
+                    className="rounded-2xl border border-slate-700 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-800"
+                  >
+                    Editar expediente
+                  </button>
+                  {whatsappUrl ? (
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-2xl border border-emerald-700/70 px-4 py-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-900/20"
+                    >
+                      WhatsApp asegurado
+                    </a>
+                  ) : (
+                    <button disabled className="rounded-2xl border border-emerald-900/60 px-4 py-3 text-sm font-semibold text-emerald-900/80">
+                      WhatsApp asegurado
+                    </button>
+                  )}
+                  {callUrl ? (
+                    <a
+                      href={callUrl}
+                      className="rounded-2xl border border-sky-700/70 px-4 py-3 text-sm font-semibold text-sky-300 hover:bg-sky-900/20"
+                    >
+                      Llamar asegurado
+                    </a>
+                  ) : (
+                    <button disabled className="rounded-2xl border border-sky-900/60 px-4 py-3 text-sm font-semibold text-sky-900/80">
+                      Llamar asegurado
+                    </button>
+                  )}
+                  {mapsUrl ? (
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="rounded-2xl border border-amber-700/70 px-4 py-3 text-sm font-semibold text-amber-300 hover:bg-amber-900/20"
+                    >
+                      Abrir Maps
+                    </a>
+                  ) : (
+                    <button disabled className="rounded-2xl border border-amber-900/60 px-4 py-3 text-sm font-semibold text-amber-900/80">
+                      Abrir Maps
+                    </button>
+                  )}
+                  <button
                     onClick={handleAssignOperario}
                     className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-500"
                   >
@@ -195,164 +600,193 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
               {activeTab === "Resumen" && (
                 <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_0.85fr]">
                   <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Compañía</span>
-                        <input
-                          value={expediente.company}
-                          onChange={(event) => handleSummaryChange("company", event.target.value)}
+                    <fieldset disabled={!isEditing} className="space-y-4">
+                      <div className="grid gap-4 md:grid-cols-2">
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Número de expediente</span>
+                          <input
+                            value={expediente.id}
+                            onChange={(event) => handleSummaryChange("id", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Compañía</span>
+                          <input
+                            value={expediente.company}
+                            onChange={(event) => handleSummaryChange("company", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Asegurado</span>
+                          <input
+                            value={expediente.insured}
+                            onChange={(event) => handleSummaryChange("insured", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Dirección</span>
+                          <input
+                            value={expediente.address}
+                            onChange={(event) => handleSummaryChange("address", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Teléfono</span>
+                          <input
+                            value={expediente.phone}
+                            onChange={(event) => handleSummaryChange("phone", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Oficio</span>
+                          <select
+                            value={expediente.oficio}
+                            onChange={(event) => handleSummaryChange("oficio", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          >
+                            <option>Fontanería</option>
+                            <option>Desatrancos</option>
+                            <option>Instalador autorizado de gas</option>
+                            <option>Gas traza</option>
+                            <option>Calderas</option>
+                          </select>
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Operario</span>
+                          <input
+                            value={expediente.operario}
+                            onChange={(event) => handleSummaryChange("operario", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Estado</span>
+                          <select
+                            value={expediente.state}
+                            onChange={(event) => handleSummaryChange("state", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          >
+                            <option>Nuevo</option>
+                            <option>Llamar asegurado</option>
+                            <option>Asignado</option>
+                            <option>En camino</option>
+                            <option>En domicilio</option>
+                            <option>Pendiente fotos</option>
+                            <option>Pendiente presupuesto</option>
+                            <option>Pendiente autorización</option>
+                            <option>Cerrado</option>
+                          </select>
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Fecha visita</span>
+                          <input
+                            value={expediente.visitDate}
+                            onChange={(event) => handleSummaryChange("visitDate", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Código postal</span>
+                          <input
+                            value={expediente.postalCode || ""}
+                            onChange={(event) => handleSummaryChange("postalCode", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Población</span>
+                          <input
+                            value={expediente.city || ""}
+                            onChange={(event) => handleSummaryChange("city", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Provincia</span>
+                          <input
+                            value={expediente.province || ""}
+                            onChange={(event) => handleSummaryChange("province", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Teléfono 2</span>
+                          <input
+                            value={expediente.phone2 || ""}
+                            onChange={(event) => handleSummaryChange("phone2", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Email</span>
+                          <input
+                            value={expediente.email || ""}
+                            onChange={(event) => handleSummaryChange("email", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Prioridad</span>
+                          <select
+                            value={expediente.priority || "Media"}
+                            onChange={(event) => handleSummaryChange("priority", event.target.value)}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          >
+                            <option>Baja</option>
+                            <option>Media</option>
+                            <option>Alta</option>
+                          </select>
+                        </label>
+                      </div>
+                      <label className="block text-sm text-slate-300">
+                        <span className="mb-1 block text-slate-500">Observaciones</span>
+                        <textarea
+                          value={expediente.notes || ""}
+                          onChange={(event) => handleSummaryChange("notes", event.target.value)}
+                          rows={5}
                           className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
                         />
                       </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Nº Expediente</span>
-                        <input
-                          value={expediente.id}
-                          onChange={(event) => handleSummaryChange("id", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Asegurado</span>
-                        <input
-                          value={expediente.insured}
-                          onChange={(event) => handleSummaryChange("insured", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Dirección</span>
-                        <input
-                          value={expediente.address}
-                          onChange={(event) => handleSummaryChange("address", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Código postal</span>
-                        <input
-                          value={expediente.postalCode || ""}
-                          onChange={(event) => handleSummaryChange("postalCode", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Población</span>
-                        <input
-                          value={expediente.city || ""}
-                          onChange={(event) => handleSummaryChange("city", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Provincia</span>
-                        <input
-                          value={expediente.province || ""}
-                          onChange={(event) => handleSummaryChange("province", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Teléfono 1</span>
-                        <input
-                          value={expediente.phone}
-                          onChange={(event) => handleSummaryChange("phone", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Teléfono 2</span>
-                        <input
-                          value={expediente.phone2 || ""}
-                          onChange={(event) => handleSummaryChange("phone2", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Email</span>
-                        <input
-                          value={expediente.email || ""}
-                          onChange={(event) => handleSummaryChange("email", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Oficio</span>
-                        <select
-                          value={expediente.oficio}
-                          onChange={(event) => handleSummaryChange("oficio", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                    </fieldset>
+                    {isEditing ? (
+                      <div className="flex justify-end gap-3">
+                        <button
+                          onClick={() => {
+                            if (beforeEdit) {
+                              setExpediente(beforeEdit);
+                            }
+                            setBeforeEdit(null);
+                            setIsEditing(false);
+                          }}
+                          className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800"
                         >
-                          <option>Fontanería</option>
-                          <option>Desatrancos</option>
-                          <option>Instalador autorizado de gas</option>
-                          <option>Gas traza</option>
-                          <option>Calderas</option>
-                        </select>
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Operario asignado</span>
-                        <input
-                          value={expediente.operario}
-                          onChange={(event) => handleSummaryChange("operario", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Fecha de visita</span>
-                        <input
-                          value={expediente.visitDate}
-                          onChange={(event) => handleSummaryChange("visitDate", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Estado</span>
-                        <select
-                          value={expediente.state}
-                          onChange={(event) => handleSummaryChange("state", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          Cancelar edición
+                        </button>
+                        <button
+                          onClick={handleSaveChanges}
+                          className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
                         >
-                          <option>Nuevo</option>
-                          <option>Llamar asegurado</option>
-                          <option>Asignado</option>
-                          <option>En camino</option>
-                          <option>En domicilio</option>
-                          <option>Pendiente fotos</option>
-                          <option>Pendiente presupuesto</option>
-                          <option>Pendiente autorización</option>
-                          <option>Cerrado</option>
-                        </select>
-                      </label>
-                      <label className="text-sm text-slate-300">
-                        <span className="mb-1 block text-slate-500">Prioridad</span>
-                        <select
-                          value={expediente.priority || "Media"}
-                          onChange={(event) => handleSummaryChange("priority", event.target.value)}
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        >
-                          <option>Baja</option>
-                          <option>Media</option>
-                          <option>Alta</option>
-                        </select>
-                      </label>
-                    </div>
-                    <label className="block text-sm text-slate-300">
-                      <span className="mb-1 block text-slate-500">Observaciones</span>
-                      <textarea
-                        value={expediente.notes || ""}
-                        onChange={(event) => handleSummaryChange("notes", event.target.value)}
-                        rows={5}
-                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                      />
-                    </label>
-                    <div className="flex justify-end">
-                      <button
-                        onClick={handleSaveChanges}
-                        className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500"
-                      >
-                        Guardar cambios
-                      </button>
+                          Guardar cambios
+                        </button>
+                      </div>
+                    ) : null}
+
+                    <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                      <h4 className="text-base font-semibold text-white">Cronología del expediente</h4>
+                      <p className="mt-1 text-xs text-slate-400">Registro automático de acciones (más reciente primero)</p>
+                      <div className="mt-4 space-y-2">
+                        {timeline.map((entry) => (
+                          <div key={entry.id} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                            <p className="text-sm text-slate-200">{entry.description}</p>
+                            <p className="mt-1 text-xs text-slate-500">{entry.date} · {entry.time} · {entry.user}</p>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
 
@@ -360,10 +794,16 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
                     <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
                       <p className="text-sm text-slate-500">Resumen del caso</p>
                       <ul className="mt-3 space-y-2 text-sm text-slate-300">
+                        <li>• Nº expediente: {expediente.id}</li>
                         <li>• Compañía: {expediente.company}</li>
+                        <li>• Asegurado: {expediente.insured}</li>
+                        <li>• Dirección: {expediente.address}</li>
+                        <li>• Teléfono: {expediente.phone || "Sin teléfono"}</li>
                         <li>• Oficio: {expediente.oficio}</li>
                         <li>• Operario: {expediente.operario}</li>
+                        <li>• Estado: {expediente.state}</li>
                         <li>• Visita: {expediente.visitDate}</li>
+                        <li>• Observaciones: {expediente.notes || "Sin observaciones"}</li>
                       </ul>
                     </div>
                     <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-5">
@@ -378,9 +818,12 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
                 <div className="mt-6 grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
                   <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-lg font-semibold text-white">Nueva actuación</h4>
+                      <h4 className="text-lg font-semibold text-white">{editingActuacionId ? "Editar actuación" : "Nueva actuación"}</h4>
                       <button
-                        onClick={() => setShowActuacionForm((current) => !current)}
+                        onClick={() => {
+                          resetActuacionForm();
+                          setShowActuacionForm(true);
+                        }}
                         className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
                       >
                         Nueva actuación
@@ -388,75 +831,243 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
                     </div>
                     {showActuacionForm && (
                       <div className="mt-4 space-y-3">
-                        <input
-                          value={newActuacion.fecha}
-                          onChange={(event) => setNewActuacion((current) => ({ ...current, fecha: event.target.value }))}
-                          placeholder="Fecha"
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                        <input
-                          value={newActuacion.hora}
-                          onChange={(event) => setNewActuacion((current) => ({ ...current, hora: event.target.value }))}
-                          placeholder="Hora"
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                        <input
-                          value={newActuacion.usuario}
-                          onChange={(event) => setNewActuacion((current) => ({ ...current, usuario: event.target.value }))}
-                          placeholder="Usuario"
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                        <textarea
-                          value={newActuacion.descripcion}
-                          onChange={(event) => setNewActuacion((current) => ({ ...current, descripcion: event.target.value }))}
-                          rows={4}
-                          placeholder="Descripción"
-                          className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                        />
-                        <button
-                          onClick={addActuacion}
-                          className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-                        >
-                          Añadir actuación
-                        </button>
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <label className="text-sm text-slate-300">
+                            <span className="mb-1 block text-slate-500">Fecha</span>
+                            <input
+                              type="date"
+                              value={newActuacion.fecha}
+                              onChange={(event) => setNewActuacion((current) => ({ ...current, fecha: event.target.value }))}
+                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                            />
+                          </label>
+                          <label className="text-sm text-slate-300">
+                            <span className="mb-1 block text-slate-500">Operario</span>
+                            <select
+                              value={newActuacion.operario}
+                              onChange={(event) => setNewActuacion((current) => ({ ...current, operario: event.target.value }))}
+                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                            >
+                              {operarios.map((operario) => (
+                                <option key={operario.id} value={operario.name}>
+                                  {operario.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <label className="text-sm text-slate-300">
+                            <span className="mb-1 block text-slate-500">Hora inicio</span>
+                            <input
+                              type="time"
+                              value={newActuacion.horaInicio}
+                              onChange={(event) => setNewActuacion((current) => ({ ...current, horaInicio: event.target.value }))}
+                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                            />
+                          </label>
+                          <label className="text-sm text-slate-300">
+                            <span className="mb-1 block text-slate-500">Hora fin</span>
+                            <input
+                              type="time"
+                              value={newActuacion.horaFin}
+                              onChange={(event) => setNewActuacion((current) => ({ ...current, horaFin: event.target.value }))}
+                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                            />
+                          </label>
+                        </div>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Estado</span>
+                          <select
+                            value={newActuacion.estadoActuacion}
+                            onChange={(event) => setNewActuacion((current) => ({ ...current, estadoActuacion: event.target.value as LocalActuacion["estadoActuacion"] }))}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          >
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="En curso">En curso</option>
+                            <option value="Finalizada">Finalizada</option>
+                          </select>
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Trabajo realizado</span>
+                          <textarea
+                            value={newActuacion.trabajoRealizado}
+                            onChange={(event) => setNewActuacion((current) => ({ ...current, trabajoRealizado: event.target.value }))}
+                            rows={4}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Material utilizado</span>
+                          <textarea
+                            value={newActuacion.materialUtilizado}
+                            onChange={(event) => setNewActuacion((current) => ({ ...current, materialUtilizado: event.target.value }))}
+                            rows={3}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <label className="text-sm text-slate-300">
+                          <span className="mb-1 block text-slate-500">Observaciones</span>
+                          <textarea
+                            value={newActuacion.observaciones}
+                            onChange={(event) => setNewActuacion((current) => ({ ...current, observaciones: event.target.value }))}
+                            rows={3}
+                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
+                          />
+                        </label>
+                        <div className="flex items-center gap-3">
+                          <button
+                            onClick={addActuacion}
+                            className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                          >
+                            {editingActuacionId ? "Actualizar actuación" : "Guardar actuación"}
+                          </button>
+                          <button
+                            onClick={() => {
+                              resetActuacionForm();
+                              setShowActuacionForm(false);
+                            }}
+                            className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
 
                   <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-lg font-semibold text-white">Historial cronológico</h4>
-                      <span className="text-sm text-slate-400">Últimas novedades</span>
+                      <h4 className="text-lg font-semibold text-white">Listado de actuaciones</h4>
+                      <span className="text-sm text-slate-400">Registro local de la ficha</span>
                     </div>
                     <div className="mt-4 space-y-3">
-                      {expediente.actuaciones.map((actuacion, index) => (
-                        <div key={`${actuacion.fecha}-${index}`} className="rounded-xl border border-slate-800 bg-slate-900 p-3">
-                          <div className="flex items-center justify-between text-sm text-slate-400">
-                            <span>{actuacion.fecha} · {actuacion.hora}</span>
-                            <span className="text-cyan-300">{actuacion.usuario}</span>
+                      {actuaciones.length ? actuaciones.map((actuacion) => (
+                        <article key={actuacion.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
+                            <span>{actuacion.fecha} · {actuacion.horaInicio || "--:--"} - {actuacion.horaFin || "--:--"}</span>
+                            <span className="text-cyan-300">{actuacion.operario}</span>
                           </div>
-                          <p className="mt-2 text-sm text-slate-200">{actuacion.descripcion}</p>
-                        </div>
-                      ))}
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className={`rounded-full px-2.5 py-1 text-xs ${getEstadoBadgeClass(actuacion.estadoActuacion)}`}>{actuacion.estadoActuacion}</span>
+                          </div>
+                          <p className="mt-2 text-sm text-slate-200"><span className="text-slate-400">Trabajo:</span> {actuacion.trabajoRealizado}</p>
+                          <p className="mt-1 text-sm text-slate-300"><span className="text-slate-400">Material:</span> {actuacion.materialUtilizado || "Sin material indicado"}</p>
+                          <p className="mt-1 text-sm text-slate-300"><span className="text-slate-400">Observaciones:</span> {actuacion.observaciones || "Sin observaciones"}</p>
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
+                            <button
+                              onClick={() => handleEditActuacion(actuacion)}
+                              className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                            >
+                              Editar actuación
+                            </button>
+                            <button
+                              onClick={() => handleDuplicateActuacion(actuacion)}
+                              className="rounded-lg border border-cyan-700/70 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-900/20"
+                            >
+                              Duplicar actuación
+                            </button>
+                            <button
+                              onClick={() => handleDeleteActuacion(actuacion.id)}
+                              className="rounded-lg border border-rose-700/70 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-900/20"
+                            >
+                              Eliminar actuación
+                            </button>
+                          </div>
+                        </article>
+                      )) : <div className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-400">Sin actuaciones registradas.</div>}
                     </div>
                   </div>
                 </div>
               )}
 
               {activeTab === "Fotografías" && (
-                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                  <p className="text-sm text-slate-400">Galería de imágenes</p>
-                  <div className="mt-4 grid gap-4 md:grid-cols-3">
-                    {[1, 2, 3].map((item) => (
-                      <div key={item} className="h-32 rounded-2xl border border-dashed border-slate-700 bg-slate-900/70" />
-                    ))}
-                  </div>
+                <div className="mt-6 space-y-4">
+                  {photoCategories.map((category) => (
+                    <section key={category.key} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h4 className="text-base font-semibold text-white">{category.label}</h4>
+                          <p className="text-sm text-slate-400">{photosByCategory[category.key].length} fotografías</p>
+                        </div>
+                        <label className="cursor-pointer rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400">
+                          Añadir fotografías
+                          <input
+                            type="file"
+                            multiple
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(event) => {
+                              void handleAddPhotos(category.key, event.target.files);
+                              event.currentTarget.value = "";
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {photosByCategory[category.key].length ? photosByCategory[category.key].map((photo) => (
+                          <article key={photo.id} className="rounded-xl border border-slate-800 bg-slate-900 p-3">
+                            <img src={photo.url} alt={photo.filename} className="h-32 w-full rounded-lg object-cover" />
+                            <p className="mt-2 truncate text-sm font-medium text-slate-200">{photo.filename}</p>
+                            <p className="text-xs text-slate-500">{formatDate(new Date(photo.createdAt))} · {formatTime(new Date(photo.createdAt))}</p>
+                            <div className="mt-3 flex items-center gap-2">
+                              <button
+                                onClick={() => setExpandedPhoto(photo)}
+                                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                              >
+                                Ampliar
+                              </button>
+                              <button
+                                onClick={() => void handleDeletePhoto(category.key, photo.id)}
+                                className="rounded-lg border border-rose-700/70 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-900/20"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
+                          </article>
+                        )) : (
+                          <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/70 px-3 py-6 text-center text-sm text-slate-500 sm:col-span-2 xl:col-span-3">
+                            {photosLoading ? "Cargando fotografías..." : "Sin fotografías en esta categoría."}
+                          </div>
+                        )}
+                      </div>
+                    </section>
+                  ))}
+
+                  {expandedPhoto ? (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 px-4 py-6 backdrop-blur-sm">
+                      <div className="w-full max-w-5xl rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-2xl shadow-slate-950/70">
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <div>
+                            <p className="truncate text-sm font-semibold text-white">{expandedPhoto.filename}</p>
+                            <p className="text-xs text-slate-400">{formatDate(new Date(expandedPhoto.createdAt))} · {formatTime(new Date(expandedPhoto.createdAt))}</p>
+                          </div>
+                          <button
+                            onClick={() => setExpandedPhoto(null)}
+                            className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"
+                          >
+                            Cerrar
+                          </button>
+                        </div>
+                        <img src={expandedPhoto.url} alt={expandedPhoto.filename} className="max-h-[75vh] w-full rounded-xl object-contain" />
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               )}
 
               {activeTab === "Presupuesto" && (
                 <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
                   <p className="text-sm text-slate-400">Presupuestos asociados</p>
+                  <div className="mt-4">
+                    <button
+                      onClick={markBudgetCreated}
+                      className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                    >
+                      Crear presupuesto
+                    </button>
+                  </div>
                   <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
                     No hay presupuestos cargados todavía.
                   </div>
@@ -466,6 +1077,14 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
               {activeTab === "Informes" && (
                 <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
                   <p className="text-sm text-slate-400">Informes de la intervención</p>
+                  <div className="mt-4">
+                    <button
+                      onClick={markReportGenerated}
+                      className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                    >
+                      Generar informe
+                    </button>
+                  </div>
                   <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
                     El informe de visita se generará aquí.
                   </div>
@@ -475,6 +1094,14 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
               {activeTab === "Facturación" && (
                 <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
                   <p className="text-sm text-slate-400">Facturación</p>
+                  <div className="mt-4">
+                    <button
+                      onClick={markInvoiceCreated}
+                      className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                    >
+                      Crear factura
+                    </button>
+                  </div>
                   <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
                     Próximamente podrá gestionarse el detalle económico del expediente.
                   </div>
