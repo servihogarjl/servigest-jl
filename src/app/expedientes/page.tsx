@@ -34,6 +34,78 @@ const oficioOptions = ["Todos", "Fontanería", "Desatrancos", "Instalador autori
 
 const companyOptions = ["Todos", "HomeServe", "Workasistencia", "Particular"];
 
+const stateVisuals: Record<string, { badgeClass: string; progressClass: string; progress: number }> = {
+  Nuevo: { badgeClass: "bg-sky-500/10 text-sky-300 border border-sky-500/30", progressClass: "bg-sky-400", progress: 12 },
+  "Llamar asegurado": { badgeClass: "bg-indigo-500/10 text-indigo-300 border border-indigo-500/30", progressClass: "bg-indigo-400", progress: 24 },
+  Asignado: { badgeClass: "bg-cyan-500/10 text-cyan-300 border border-cyan-500/30", progressClass: "bg-cyan-400", progress: 38 },
+  "En camino": { badgeClass: "bg-amber-500/10 text-amber-300 border border-amber-500/30", progressClass: "bg-amber-400", progress: 52 },
+  "En domicilio": { badgeClass: "bg-orange-500/10 text-orange-300 border border-orange-500/30", progressClass: "bg-orange-400", progress: 66 },
+  "Pendiente fotos": { badgeClass: "bg-fuchsia-500/10 text-fuchsia-300 border border-fuchsia-500/30", progressClass: "bg-fuchsia-400", progress: 78 },
+  "Pendiente presupuesto": { badgeClass: "bg-violet-500/10 text-violet-300 border border-violet-500/30", progressClass: "bg-violet-400", progress: 84 },
+  "Pendiente autorización": { badgeClass: "bg-rose-500/10 text-rose-300 border border-rose-500/30", progressClass: "bg-rose-400", progress: 92 },
+  Cerrado: { badgeClass: "bg-emerald-500/10 text-emerald-300 border border-emerald-500/30", progressClass: "bg-emerald-400", progress: 100 },
+};
+
+const getPriorityBadgeClass = (priority?: string) => {
+  if (priority === "Alta") return "bg-rose-500/10 text-rose-300 border border-rose-500/30";
+  if (priority === "Baja") return "bg-emerald-500/10 text-emerald-300 border border-emerald-500/30";
+  return "bg-amber-500/10 text-amber-300 border border-amber-500/30";
+};
+
+const parseFlexibleDate = (value?: string) => {
+  if (!value) return null;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const parsed = new Date(`${value}T00:00:00`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
+    const [day, month, year] = value.split("/");
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const formatLastUpdate = (date: Date | null) => {
+  if (!date) return "Sin actualizaciones";
+
+  const diffMs = Date.now() - date.getTime();
+  const diffMinutes = Math.max(1, Math.floor(diffMs / 60000));
+
+  if (diffMinutes < 60) return `Hace ${diffMinutes} min`;
+
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `Hace ${diffHours} h`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `Hace ${diffDays} d`;
+
+  return new Intl.DateTimeFormat("es-ES", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+};
+
+const getLastUpdateDate = (expediente: {
+  visitDate?: string;
+  actuaciones?: Array<{ fecha?: string }>;
+}) => {
+  const actuacionesDates = (expediente.actuaciones || [])
+    .map((actuacion) => parseFlexibleDate(actuacion.fecha))
+    .filter((value): value is Date => Boolean(value));
+
+  const visitDate = parseFlexibleDate(expediente.visitDate);
+  const allDates = visitDate ? [...actuacionesDates, visitDate] : actuacionesDates;
+
+  if (!allDates.length) return null;
+  return new Date(Math.max(...allDates.map((item) => item.getTime())));
+};
+
 
 export default function ExpedientesPage() {
   const { expedientes, addExpediente, operarios } = useErp();
@@ -276,46 +348,76 @@ export default function ExpedientesPage() {
 
               <div className="mt-6 space-y-4">
                 {filteredExpedientes.map((expediente) => (
-                  <article
-                    key={expediente.id}
-                    className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4"
-                  >
+                  <article key={expediente.id} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5 shadow-lg shadow-slate-950/30 transition hover:border-slate-700">
                     <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-semibold text-cyan-300">{expediente.id}</p>
-                          <span className="rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">
-                            {expediente.company}
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${stateVisuals[expediente.state]?.badgeClass || "bg-slate-800 text-slate-200 border border-slate-700"}`}>
+                            {expediente.state}
+                          </span>
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${getPriorityBadgeClass(expediente.priority)}`}>
+                            Prioridad {expediente.priority || "Media"}
                           </span>
                         </div>
-                        <h4 className="mt-2 text-lg font-semibold text-white">{expediente.insured}</h4>
-                        <p className="mt-1 text-sm text-slate-400">{expediente.address}</p>
+
+                        <h4 className="mt-3 truncate text-lg font-semibold text-white">{expediente.insured}</h4>
+
+                        <div className="mt-3 grid gap-2 text-sm text-slate-300 md:grid-cols-2 xl:grid-cols-3">
+                          <p className="flex items-center gap-2 rounded-lg bg-slate-900/80 px-2.5 py-2">
+                            <span className="text-slate-500">◈</span>
+                            <span className="truncate">{expediente.company}</span>
+                          </p>
+                          <p className="flex items-center gap-2 rounded-lg bg-slate-900/80 px-2.5 py-2">
+                            <span className="text-slate-500">◎</span>
+                            <span className="truncate">{expediente.operario || "Sin asignar"}</span>
+                          </p>
+                          <p className="flex items-center gap-2 rounded-lg bg-slate-900/80 px-2.5 py-2">
+                            <span className="text-slate-500">◷</span>
+                            <span>{expediente.visitDate || "Sin fecha"}</span>
+                          </p>
+                          <p className="flex items-center gap-2 rounded-lg bg-slate-900/80 px-2.5 py-2">
+                            <span className="text-slate-500">☏</span>
+                            <span className="truncate">{expediente.phone || "Sin teléfono"}</span>
+                          </p>
+                          <p className="flex items-center gap-2 rounded-lg bg-slate-900/80 px-2.5 py-2 md:col-span-2 xl:col-span-2">
+                            <span className="text-slate-500">⌂</span>
+                            <span className="truncate">{expediente.address || "Sin dirección"}</span>
+                          </p>
+                        </div>
                       </div>
 
-                      <div className="grid gap-3 text-sm text-slate-300 sm:grid-cols-2 xl:min-w-[520px]">
-                        <div>
-                          <p className="text-slate-500">Teléfono</p>
-                          <p className="font-medium text-white">{expediente.phone}</p>
+                      <div className="grid w-full gap-3 text-sm sm:grid-cols-3 xl:w-[360px] xl:grid-cols-1">
+                        <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+                          <p className="text-xs text-slate-500">Fotografías</p>
+                          <p className="mt-1 text-lg font-semibold text-white">{expediente.photos?.length || 0}</p>
                         </div>
-                        <div>
-                          <p className="text-slate-500">Oficio</p>
-                          <p className="font-medium text-white">{expediente.oficio}</p>
+                        <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+                          <p className="text-xs text-slate-500">Actuaciones</p>
+                          <p className="mt-1 text-lg font-semibold text-white">{expediente.actuaciones?.length || 0}</p>
                         </div>
-                        <div>
-                          <p className="text-slate-500">Operario</p>
-                          <p className="font-medium text-white">{expediente.operario}</p>
-                        </div>
-                        <div>
-                          <p className="text-slate-500">Fecha visita</p>
-                          <p className="font-medium text-white">{expediente.visitDate}</p>
+                        <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+                          <p className="text-xs text-slate-500">Última actualización</p>
+                          <p className="mt-1 text-sm font-medium text-slate-200">{formatLastUpdate(getLastUpdateDate(expediente))}</p>
                         </div>
                       </div>
                     </div>
 
+                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-3">
+                      <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
+                        <span>Progreso del expediente</span>
+                        <span>{stateVisuals[expediente.state]?.progress ?? 0}%</span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-slate-800">
+                        <div
+                          className={`h-full rounded-full transition-all ${stateVisuals[expediente.state]?.progressClass || "bg-slate-500"}`}
+                          style={{ width: `${stateVisuals[expediente.state]?.progress ?? 0}%` }}
+                        />
+                      </div>
+                    </div>
+
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3">
-                      <span className="rounded-full bg-cyan-500/10 px-3 py-1 text-sm text-cyan-300">
-                        {expediente.state}
-                      </span>
+                      <span className="text-xs text-slate-500">Oficio: <span className="text-slate-300">{expediente.oficio}</span></span>
                       <Link
                         href={`/expedientes/${expediente.id}`}
                         className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"
