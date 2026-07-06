@@ -146,6 +146,7 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
   });
   const [expandedPhoto, setExpandedPhoto] = useState<LocalPhoto | null>(null);
   const [photosLoading, setPhotosLoading] = useState(false);
+  const [reportGeneratedAtLocal, setReportGeneratedAtLocal] = useState<string | null>(null);
 
   useEffect(() => {
     const now = new Date();
@@ -455,7 +456,263 @@ const payload = await response.json();
   const mapsUrl = mapsQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}` : "";
   const informeGenerado = expediente.informes === "Generado";
   const reportGeneratedAt = Reflect.get(expediente as object, "reportGeneratedAt");
-  const reportGeneratedAtLabel = typeof reportGeneratedAt === "string" && reportGeneratedAt ? reportGeneratedAt : "Sin fecha";
+  const reportGeneratedAtLabel = reportGeneratedAtLocal || (typeof reportGeneratedAt === "string" && reportGeneratedAt ? reportGeneratedAt : "Sin fecha");
+
+  const escapeHtml = (value?: string) => {
+    if (!value) return "";
+
+    return value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#039;");
+  };
+
+  const openPrintableReport = (autoPrint: boolean) => {
+    const printWindow = window.open("about:blank", "_blank", "width=1024,height=900") as Window;
+
+    const allPhotos = Object.values(photosByCategory).flat();
+    const photoCards = allPhotos.length
+      ? allPhotos
+          .map((photo) => {
+            const normalizedUrl = /^https?:\/\//.test(photo.url)
+              ? photo.url
+              : `${window.location.origin}${photo.url.startsWith("/") ? "" : "/"}${photo.url}`;
+
+            return `
+              <div class="photo-card">
+                <img src="${escapeHtml(normalizedUrl)}" alt="${escapeHtml(photo.filename)}" />
+                <p>${escapeHtml(photo.filename)}</p>
+              </div>
+            `;
+          })
+          .join("")
+      : "";
+
+    const legacyPhotoList = !allPhotos.length && Array.isArray(expediente.photos) && expediente.photos.length
+      ? `<ul>${expediente.photos.map((photo) => `<li>${escapeHtml(photo)}</li>`).join("")}</ul>`
+      : "";
+
+    const actuacionesRows = actuaciones.length
+      ? actuaciones
+          .map(
+            (actuacion) => `
+              <tr>
+                <td>${escapeHtml(actuacion.fecha || "-")}</td>
+                <td>${escapeHtml(actuacion.horaInicio || "-")}</td>
+                <td>${escapeHtml(actuacion.operario || "-")}</td>
+                <td>${escapeHtml(actuacion.trabajoRealizado || "-")}</td>
+                <td>${escapeHtml(actuacion.materialUtilizado || "-")}</td>
+                <td>${escapeHtml(actuacion.observaciones || "-")}</td>
+              </tr>
+            `
+          )
+          .join("")
+      : `<tr><td colspan="6">Sin actuaciones registradas.</td></tr>`;
+
+    const html = `
+      <!doctype html>
+      <html lang="es">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <title>Informe de intervención - ${escapeHtml(expediente.id)}</title>
+          <style>
+            :root {
+              color-scheme: light;
+            }
+            * {
+              box-sizing: border-box;
+            }
+            body {
+              margin: 0;
+              font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+              color: #0f172a;
+              background: #f8fafc;
+            }
+            .sheet {
+              max-width: 980px;
+              margin: 24px auto;
+              background: #ffffff;
+              border: 1px solid #cbd5e1;
+              border-radius: 14px;
+              padding: 28px;
+            }
+            .title {
+              margin: 0;
+              font-size: 30px;
+              color: #0f172a;
+            }
+            .subtitle {
+              margin: 4px 0 0;
+              color: #334155;
+              font-size: 14px;
+            }
+            .meta-grid {
+              margin-top: 18px;
+              display: grid;
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+              gap: 10px;
+            }
+            .meta-item {
+              border: 1px solid #e2e8f0;
+              border-radius: 10px;
+              padding: 10px 12px;
+              background: #f8fafc;
+            }
+            .label {
+              margin: 0;
+              color: #64748b;
+              font-size: 11px;
+              text-transform: uppercase;
+              letter-spacing: 0.04em;
+            }
+            .value {
+              margin: 3px 0 0;
+              color: #0f172a;
+              font-size: 14px;
+              font-weight: 600;
+            }
+            .section {
+              margin-top: 22px;
+            }
+            .section h2 {
+              margin: 0 0 10px;
+              font-size: 18px;
+              color: #0f172a;
+            }
+            table {
+              width: 100%;
+              border-collapse: collapse;
+              font-size: 13px;
+            }
+            th,
+            td {
+              border: 1px solid #cbd5e1;
+              padding: 8px;
+              text-align: left;
+              vertical-align: top;
+            }
+            th {
+              background: #e2e8f0;
+              color: #0f172a;
+            }
+            .photos {
+              display: grid;
+              grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+              gap: 10px;
+            }
+            .photo-card {
+              border: 1px solid #cbd5e1;
+              border-radius: 10px;
+              overflow: hidden;
+              background: #f8fafc;
+            }
+            .photo-card img {
+              width: 100%;
+              height: 120px;
+              object-fit: cover;
+              display: block;
+              background: #e2e8f0;
+            }
+            .photo-card p {
+              margin: 0;
+              padding: 8px;
+              font-size: 12px;
+              color: #334155;
+            }
+            .footer {
+              margin-top: 24px;
+              padding-top: 12px;
+              border-top: 1px solid #cbd5e1;
+              text-align: right;
+              font-size: 12px;
+              color: #475569;
+            }
+            @media print {
+              body {
+                background: #fff;
+              }
+              .sheet {
+                margin: 0;
+                border: none;
+                border-radius: 0;
+                padding: 0;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <main class="sheet">
+            <h1 class="title">Informe de intervención</h1>
+            <p class="subtitle">Generado por ServiGest JL</p>
+
+            <section class="meta-grid">
+              <article class="meta-item"><p class="label">Número de expediente</p><p class="value">${escapeHtml(expediente.id)}</p></article>
+              <article class="meta-item"><p class="label">Compañía</p><p class="value">${escapeHtml(expediente.company)}</p></article>
+              <article class="meta-item"><p class="label">Asegurado</p><p class="value">${escapeHtml(expediente.insured)}</p></article>
+              <article class="meta-item"><p class="label">Dirección</p><p class="value">${escapeHtml(expediente.address)}</p></article>
+              <article class="meta-item"><p class="label">Teléfono</p><p class="value">${escapeHtml(expediente.phone || "Sin teléfono")}</p></article>
+              <article class="meta-item"><p class="label">Oficio</p><p class="value">${escapeHtml(expediente.oficio)}</p></article>
+              <article class="meta-item"><p class="label">Operario</p><p class="value">${escapeHtml(expediente.operario || "Sin asignar")}</p></article>
+              <article class="meta-item"><p class="label">Fecha de visita</p><p class="value">${escapeHtml(expediente.visitDate || "Sin fecha")}</p></article>
+              <article class="meta-item"><p class="label">Estado</p><p class="value">${escapeHtml(expediente.state)}</p></article>
+            </section>
+
+            <section class="section">
+              <h2>Actuaciones realizadas</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Hora</th>
+                    <th>Operario</th>
+                    <th>Actuación</th>
+                    <th>Material utilizado</th>
+                    <th>Observaciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${actuacionesRows}
+                </tbody>
+              </table>
+            </section>
+
+            <section class="section">
+              <h2>Fotografías</h2>
+              ${photoCards ? `<div class="photos">${photoCards}</div>` : legacyPhotoList || "<p>Sin fotografías registradas.</p>"}
+            </section>
+
+            <footer class="footer">ServiGest JL</footer>
+          </main>
+        </body>
+      </html>
+    `;
+
+    printWindow.document.open();
+    printWindow.document.write(html);
+    printWindow.document.close();
+    printWindow.focus();
+
+    if (autoPrint) {
+      window.setTimeout(() => {
+        printWindow.print();
+      }, 150);
+    }
+  };
+
+  const handleGenerateReportPdf = () => {
+    markReportGenerated();
+    const now = new Date();
+    setReportGeneratedAtLocal(`${formatDate(now)} ${formatTime(now)}`);
+    openPrintableReport(true);
+  };
+
+  const handlePreviewReport = () => {
+    openPrintableReport(false);
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -1120,13 +1377,14 @@ const payload = await response.json();
 
                     <div className="mt-4 flex flex-wrap gap-2">
                       <button
-                        onClick={markReportGenerated}
+                        onClick={handleGenerateReportPdf}
                         className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
                       >
                         Generar informe PDF
                       </button>
                       <button
                         type="button"
+                        onClick={handlePreviewReport}
                         className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
                       >
                         Vista previa
