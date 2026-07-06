@@ -453,6 +453,9 @@ const payload = await response.json();
   const callUrl = sanitizePhone(expediente.phone) ? `tel:${sanitizePhone(expediente.phone)}` : "";
   const mapsQuery = [expediente.address, expediente.city, expediente.province].filter(Boolean).join(", ");
   const mapsUrl = mapsQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}` : "";
+  const informeGenerado = expediente.informes === "Generado";
+  const reportGeneratedAt = Reflect.get(expediente as object, "reportGeneratedAt");
+  const reportGeneratedAtLabel = typeof reportGeneratedAt === "string" && reportGeneratedAt ? reportGeneratedAt : "Sin fecha";
   const handlePrint = () => {
     window.print();
   };
@@ -1113,18 +1116,43 @@ const payload = await response.json();
                   </div>
 
                   <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                    <p className="text-sm text-slate-400">Informes de la intervención</p>
-                    <div className="mt-4">
+                    <p className="text-sm text-slate-400">Informe de intervención</p>
+
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <button
                         onClick={markReportGenerated}
                         className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
                       >
-                        Generar informe
+                        Generar informe PDF
+                      </button>
+                      <button
+                        type="button"
+                        className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
+                      >
+                        Vista previa
                       </button>
                     </div>
-                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
-                      El informe de visita se generará aquí.
+
+                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm text-slate-400">Estado del informe</p>
+                        <span
+                          className={`rounded-full border px-3 py-1 text-xs font-semibold ${
+                            informeGenerado
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                          }`}
+                        >
+                          {informeGenerado ? "Generado" : "Pendiente"}
+                        </span>
+                      </div>
+                      <p className="mt-3 text-xs text-slate-500">Fecha de generación</p>
+                      <p className="text-sm text-slate-200">{informeGenerado ? reportGeneratedAtLabel : "Sin fecha"}</p>
                     </div>
+
+                    <p className="mt-4 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-3 text-sm text-slate-300">
+                      El informe incluirá datos del expediente, actuaciones, fotografías y firma del cliente.
+                    </p>
                   </div>
 
                   <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
