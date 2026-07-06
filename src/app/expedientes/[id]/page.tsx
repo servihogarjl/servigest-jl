@@ -470,7 +470,7 @@ const payload = await response.json();
   };
 
   const openPrintableReport = (autoPrint: boolean) => {
-    const printWindow = window.open("about:blank", "_blank", "width=1024,height=900") as Window;
+    const printWindow = window.open("", "_blank", "width=1000,height=800");
 
     const allPhotos = Object.values(photosByCategory).flat();
     const photoCards = allPhotos.length
@@ -521,114 +521,256 @@ const payload = await response.json();
           <style>
             :root {
               color-scheme: light;
+              --brand: #005eb8;
+              --brand-dark: #0b3d78;
+              --brand-soft: #e9f3ff;
+              --ink: #0f172a;
+              --muted: #475569;
+              --line: #d9e2ec;
+              --bg-soft: #f8fbff;
             }
             * {
               box-sizing: border-box;
             }
+            @page {
+              size: A4;
+              margin: 12mm 11mm 16mm 11mm;
+            }
             body {
               margin: 0;
-              font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-              color: #0f172a;
-              background: #f8fafc;
+              font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+              color: var(--ink);
+              background: #f1f5f9;
+              line-height: 1.35;
             }
             .sheet {
-              max-width: 980px;
-              margin: 24px auto;
+              max-width: 210mm;
+              margin: 18px auto;
               background: #ffffff;
-              border: 1px solid #cbd5e1;
-              border-radius: 14px;
-              padding: 28px;
+              border: 1px solid var(--line);
+              border-radius: 10px;
+              padding: 0;
+              overflow: hidden;
             }
-            .title {
-              margin: 0;
-              font-size: 30px;
-              color: #0f172a;
+            .header {
+              background: linear-gradient(120deg, var(--brand-dark), var(--brand));
+              color: #ffffff;
+              padding: 16px 22px;
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              gap: 16px;
             }
-            .subtitle {
-              margin: 4px 0 0;
-              color: #334155;
+            .logo-box {
+              display: flex;
+              align-items: center;
+              gap: 10px;
+              min-width: 0;
+            }
+            .logo-mark {
+              width: 34px;
+              height: 34px;
+              border-radius: 8px;
+              background: rgba(255, 255, 255, 0.16);
+              border: 1px solid rgba(255, 255, 255, 0.36);
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              font-weight: 800;
               font-size: 14px;
             }
-            .meta-grid {
-              margin-top: 18px;
+            .logo-text {
+              margin: 0;
+              font-size: 14px;
+              letter-spacing: 0.04em;
+              text-transform: uppercase;
+              opacity: 0.92;
+            }
+            .title {
+              margin: 2px 0 0;
+              font-size: 34px;
+              line-height: 1.05;
+              font-weight: 800;
+              letter-spacing: 0.01em;
+            }
+            .header-meta {
+              text-align: right;
+              font-size: 12px;
+              opacity: 0.95;
+            }
+            .exp-number {
+              display: inline-flex;
+              align-items: center;
+              justify-content: center;
+              margin-top: 6px;
+              padding: 5px 10px;
+              border-radius: 999px;
+              background: rgba(255, 255, 255, 0.18);
+              border: 1px solid rgba(255, 255, 255, 0.38);
+              font-size: 13px;
+              font-weight: 700;
+              letter-spacing: 0.03em;
+            }
+            .content {
+              padding: 16px 22px 12px;
+            }
+            .data-grid {
+              margin-top: 2px;
               display: grid;
               grid-template-columns: repeat(2, minmax(0, 1fr));
-              gap: 10px;
+              gap: 8px 12px;
             }
-            .meta-item {
-              border: 1px solid #e2e8f0;
-              border-radius: 10px;
-              padding: 10px 12px;
-              background: #f8fafc;
+            .data-item {
+              border: 1px solid var(--line);
+              border-radius: 8px;
+              background: var(--bg-soft);
+              padding: 7px 10px;
+              min-height: 54px;
+              page-break-inside: avoid;
             }
             .label {
               margin: 0;
-              color: #64748b;
-              font-size: 11px;
+              color: var(--muted);
+              font-size: 10px;
               text-transform: uppercase;
-              letter-spacing: 0.04em;
+              letter-spacing: 0.07em;
+              font-weight: 700;
             }
             .value {
-              margin: 3px 0 0;
-              color: #0f172a;
+              margin: 4px 0 0;
+              color: var(--ink);
               font-size: 14px;
               font-weight: 600;
+              word-break: break-word;
             }
             .section {
-              margin-top: 22px;
+              margin-top: 16px;
+              page-break-inside: avoid;
             }
             .section h2 {
-              margin: 0 0 10px;
-              font-size: 18px;
-              color: #0f172a;
+              margin: 0 0 8px;
+              font-size: 16px;
+              color: var(--brand-dark);
+              border-left: 4px solid var(--brand);
+              padding-left: 10px;
+              letter-spacing: 0.01em;
             }
             table {
               width: 100%;
               border-collapse: collapse;
-              font-size: 13px;
+              font-size: 12px;
+              table-layout: fixed;
+              border-radius: 8px;
+              overflow: hidden;
             }
             th,
             td {
-              border: 1px solid #cbd5e1;
-              padding: 8px;
+              border: 1px solid var(--line);
+              padding: 7px;
               text-align: left;
               vertical-align: top;
+              word-break: break-word;
             }
             th {
-              background: #e2e8f0;
-              color: #0f172a;
+              background: #eaf2fb;
+              color: #0b3d78;
+              font-weight: 700;
+              font-size: 11px;
+            }
+            tbody tr:nth-child(even) {
+              background: #f8fbff;
             }
             .photos {
               display: grid;
-              grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-              gap: 10px;
+              grid-template-columns: repeat(3, minmax(0, 1fr));
+              gap: 8px;
             }
             .photo-card {
-              border: 1px solid #cbd5e1;
-              border-radius: 10px;
+              border: 1px solid var(--line);
+              border-radius: 8px;
               overflow: hidden;
-              background: #f8fafc;
+              background: #fff;
+              page-break-inside: avoid;
             }
             .photo-card img {
               width: 100%;
-              height: 120px;
+              height: 126px;
               object-fit: cover;
               display: block;
               background: #e2e8f0;
             }
             .photo-card p {
               margin: 0;
-              padding: 8px;
-              font-size: 12px;
+              padding: 6px 8px;
+              font-size: 11px;
               color: #334155;
             }
-            .footer {
-              margin-top: 24px;
-              padding-top: 12px;
-              border-top: 1px solid #cbd5e1;
-              text-align: right;
+            .notes-box {
+              border: 1px solid var(--line);
+              border-radius: 8px;
+              background: var(--brand-soft);
+              min-height: 128px;
+              padding: 12px;
               font-size: 12px;
+              color: #1e293b;
+              white-space: pre-wrap;
+              word-break: break-word;
+            }
+            .signatures {
+              margin-top: 18px;
+              display: grid;
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+              gap: 14px;
+              page-break-inside: avoid;
+            }
+            .signature-box {
+              border: 1px solid var(--line);
+              border-radius: 8px;
+              padding: 10px;
+              min-height: 92px;
+              background: #fff;
+            }
+            .signature-line {
+              margin-top: 48px;
+              border-top: 1px solid #94a3b8;
+              padding-top: 5px;
+              font-size: 11px;
               color: #475569;
+              text-align: center;
+            }
+            .footer {
+              margin-top: 16px;
+              padding: 10px 0 0;
+              border-top: 1px solid var(--line);
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+              gap: 12px;
+              font-size: 12px;
+              color: var(--muted);
+            }
+            .footer strong {
+              color: #0b3d78;
+            }
+            .page-number::after {
+              content: counter(page);
+            }
+            .page-break-before {
+              break-before: page;
+            }
+            @media screen and (max-width: 960px) {
+              .data-grid,
+              .signatures,
+              .photos {
+                grid-template-columns: 1fr;
+              }
+              .header {
+                flex-direction: column;
+                align-items: flex-start;
+              }
+              .header-meta {
+                text-align: left;
+              }
             }
             @media print {
               body {
@@ -638,68 +780,116 @@ const payload = await response.json();
                 margin: 0;
                 border: none;
                 border-radius: 0;
-                padding: 0;
+                box-shadow: none;
+              }
+              .photos {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+              }
+              .section,
+              .photo-card,
+              .signature-box,
+              .data-item {
+                break-inside: avoid;
+                page-break-inside: avoid;
               }
             }
           </style>
         </head>
         <body>
           <main class="sheet">
-            <h1 class="title">Informe de intervención</h1>
-            <p class="subtitle">Generado por ServiGest JL</p>
+            <header class="header">
+              <div class="logo-box">
+                <div class="logo-mark">SJ</div>
+                <div>
+                  <p class="logo-text">ServiGest JL</p>
+                  <h1 class="title">Informe de intervención</h1>
+                  <div class="exp-number">Nº expediente: ${escapeHtml(expediente.id)}</div>
+                </div>
+              </div>
+              <div class="header-meta">
+                <div>${escapeHtml(expediente.company)}</div>
+                <div>${escapeHtml(expediente.state)}</div>
+              </div>
+            </header>
 
-            <section class="meta-grid">
-              <article class="meta-item"><p class="label">Número de expediente</p><p class="value">${escapeHtml(expediente.id)}</p></article>
-              <article class="meta-item"><p class="label">Compañía</p><p class="value">${escapeHtml(expediente.company)}</p></article>
-              <article class="meta-item"><p class="label">Asegurado</p><p class="value">${escapeHtml(expediente.insured)}</p></article>
-              <article class="meta-item"><p class="label">Dirección</p><p class="value">${escapeHtml(expediente.address)}</p></article>
-              <article class="meta-item"><p class="label">Teléfono</p><p class="value">${escapeHtml(expediente.phone || "Sin teléfono")}</p></article>
-              <article class="meta-item"><p class="label">Oficio</p><p class="value">${escapeHtml(expediente.oficio)}</p></article>
-              <article class="meta-item"><p class="label">Operario</p><p class="value">${escapeHtml(expediente.operario || "Sin asignar")}</p></article>
-              <article class="meta-item"><p class="label">Fecha de visita</p><p class="value">${escapeHtml(expediente.visitDate || "Sin fecha")}</p></article>
-              <article class="meta-item"><p class="label">Estado</p><p class="value">${escapeHtml(expediente.state)}</p></article>
+            <section class="content">
+              <section class="data-grid">
+                <article class="data-item"><p class="label">Número de expediente</p><p class="value">${escapeHtml(expediente.id)}</p></article>
+                <article class="data-item"><p class="label">Compañía</p><p class="value">${escapeHtml(expediente.company)}</p></article>
+                <article class="data-item"><p class="label">Asegurado</p><p class="value">${escapeHtml(expediente.insured)}</p></article>
+                <article class="data-item"><p class="label">Dirección</p><p class="value">${escapeHtml(expediente.address)}</p></article>
+                <article class="data-item"><p class="label">Teléfono</p><p class="value">${escapeHtml(expediente.phone || "Sin teléfono")}</p></article>
+                <article class="data-item"><p class="label">Oficio</p><p class="value">${escapeHtml(expediente.oficio)}</p></article>
+                <article class="data-item"><p class="label">Operario</p><p class="value">${escapeHtml(expediente.operario || "Sin asignar")}</p></article>
+                <article class="data-item"><p class="label">Fecha de visita</p><p class="value">${escapeHtml(expediente.visitDate || "Sin fecha")}</p></article>
+                <article class="data-item"><p class="label">Estado</p><p class="value">${escapeHtml(expediente.state)}</p></article>
+              </section>
+
+              <section class="section">
+                <h2>Actuaciones realizadas</h2>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Fecha</th>
+                      <th>Hora</th>
+                      <th>Operario</th>
+                      <th>Actuación</th>
+                      <th>Material utilizado</th>
+                      <th>Observaciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${actuacionesRows}
+                  </tbody>
+                </table>
+              </section>
+
+              <section class="section page-break-before">
+                <h2>Fotografías</h2>
+                ${photoCards ? `<div class="photos">${photoCards}</div>` : legacyPhotoList || "<p>Sin fotografías registradas.</p>"}
+              </section>
+
+              <section class="section">
+                <h2>Observaciones</h2>
+                <div class="notes-box">${escapeHtml(expediente.notes || "Sin observaciones registradas.")}</div>
+              </section>
+
+              <section class="signatures">
+                <article class="signature-box">
+                  <p class="label">Firma del técnico</p>
+                  <div class="signature-line">ServiGest JL</div>
+                </article>
+                <article class="signature-box">
+                  <p class="label">Firma del cliente</p>
+                  <div class="signature-line">Conforme</div>
+                </article>
+              </section>
+
+              <footer class="footer">
+                <span><strong>Fecha de impresión:</strong> ${escapeHtml(formatDate(new Date()))} ${escapeHtml(formatTime(new Date()))}</span>
+                <span>Página <span class="page-number"></span></span>
+              </footer>
             </section>
-
-            <section class="section">
-              <h2>Actuaciones realizadas</h2>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Fecha</th>
-                    <th>Hora</th>
-                    <th>Operario</th>
-                    <th>Actuación</th>
-                    <th>Material utilizado</th>
-                    <th>Observaciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${actuacionesRows}
-                </tbody>
-              </table>
-            </section>
-
-            <section class="section">
-              <h2>Fotografías</h2>
-              ${photoCards ? `<div class="photos">${photoCards}</div>` : legacyPhotoList || "<p>Sin fotografías registradas.</p>"}
-            </section>
-
-            <footer class="footer">ServiGest JL</footer>
           </main>
         </body>
       </html>
     `;
 
-    printWindow.document.open();
-    printWindow.document.write(html);
-    printWindow.document.close();
-    printWindow.focus();
+    if (printWindow) {
+      printWindow.document.open();
+      printWindow.document.write(html);
+      printWindow.document.close();
+      printWindow.focus();
 
-    if (autoPrint) {
-      window.setTimeout(() => {
-        printWindow.print();
-      }, 150);
+      if (autoPrint) {
+        window.setTimeout(() => {
+          printWindow.print();
+        }, 300);
+      }
+      return;
     }
+
+    window.alert("No se pudo abrir la vista imprimible.");
   };
 
   const handleGenerateReportPdf = () => {
