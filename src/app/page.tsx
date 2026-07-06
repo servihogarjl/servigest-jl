@@ -224,7 +224,7 @@ export default function Home() {
 
         return searchable.includes(query);
       })
-      .slice(0, 10);
+      .slice(0, 8);
   }, [expedientes, searchTerm]);
 
   useEffect(() => {
@@ -295,10 +295,10 @@ export default function Home() {
                 <h2 className="text-xl font-semibold text-white">Dashboard operativo</h2>
                 <p className="mt-1 text-sm text-slate-500">{dashboard.resumenHoy}</p>
               </div>
-              <div className="flex items-center gap-3">
-                <div ref={searchWrapperRef} className="relative w-full max-w-xl">
+              <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+                <div ref={searchWrapperRef} className="relative w-full max-w-full sm:w-[430px]">
                   <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-300">
-                    <span className="text-slate-500">⌕</span>
+                    <span className="flex h-5 w-5 items-center justify-center text-slate-500">⌕</span>
                     <input
                       value={searchTerm}
                       onChange={(event) => {
@@ -306,7 +306,7 @@ export default function Home() {
                         setShowSearchResults(true);
                       }}
                       onFocus={() => setShowSearchResults(true)}
-                      placeholder="Buscar por expediente, asegurado, teléfono, dirección, compañía, operario o localidad"
+                      placeholder="Buscar por expediente, asegurado, dirección, compañía u operario..."
                       className="w-full bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
                     />
                     {searchTerm ? (
@@ -326,13 +326,13 @@ export default function Home() {
                   {showSearchResults && searchTerm.trim() ? (
                     <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-40 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl shadow-slate-950/70">
                       {searchResults.length ? (
-                        <div className="max-h-[380px] overflow-auto">
+                        <div className="max-h-[420px] overflow-y-auto">
                           {searchResults.map((item) => (
                             <Link
                               key={item.id}
                               href={`/expedientes/${item.id}`}
                               onClick={() => setShowSearchResults(false)}
-                              className="block border-b border-slate-800 px-4 py-3 transition hover:bg-slate-800/70"
+                              className="block border-b border-slate-800 px-4 py-3 transition-colors hover:bg-slate-800/80"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-sm font-semibold text-cyan-300">{item.id}</p>
