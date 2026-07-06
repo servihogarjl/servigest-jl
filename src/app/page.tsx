@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useErp } from "./providers";
 
 const navigation = [
@@ -47,6 +48,9 @@ const isPendingState = (state: string) =>
 
 export default function Home() {
   const { expedientes, operarios, appointments } = useErp();
+  const [searchTerm, setSearchTerm] = useState("");
+  const [showSearchResults, setShowSearchResults] = useState(false);
+  const searchWrapperRef = useRef<HTMLDivElement | null>(null);
 
   const dashboard = useMemo(() => {
     const today = startOfDay(new Date());
@@ -198,6 +202,43 @@ export default function Home() {
     },
   ];
 
+  const searchResults = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    if (!query) return [];
+
+    return expedientes
+      .filter((item) => {
+        const searchable = [
+          item.id,
+          item.insured,
+          item.phone,
+          item.address,
+          item.company,
+          item.operario,
+          item.city,
+          item.province,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+
+        return searchable.includes(query);
+      })
+      .slice(0, 10);
+  }, [expedientes, searchTerm]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (!searchWrapperRef.current) return;
+      if (!searchWrapperRef.current.contains(event.target as Node)) {
+        setShowSearchResults(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <div className="flex min-h-screen">
@@ -255,10 +296,65 @@ export default function Home() {
                 <p className="mt-1 text-sm text-slate-500">{dashboard.resumenHoy}</p>
               </div>
               <div className="flex items-center gap-3">
-                <label className="flex items-center rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-400">
-                  <span className="mr-2">⌕</span>
-                  Buscar cliente, expediente o servicio
-                </label>
+                <div ref={searchWrapperRef} className="relative w-full max-w-xl">
+                  <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-300">
+                    <span className="text-slate-500">⌕</span>
+                    <input
+                      value={searchTerm}
+                      onChange={(event) => {
+                        setSearchTerm(event.target.value);
+                        setShowSearchResults(true);
+                      }}
+                      onFocus={() => setShowSearchResults(true)}
+                      placeholder="Buscar por expediente, asegurado, teléfono, dirección, compañía, operario o localidad"
+                      className="w-full bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                    />
+                    {searchTerm ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSearchTerm("");
+                          setShowSearchResults(false);
+                        }}
+                        className="rounded-md px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                      >
+                        Limpiar
+                      </button>
+                    ) : null}
+                  </div>
+
+                  {showSearchResults && searchTerm.trim() ? (
+                    <div className="absolute left-0 right-0 top-[calc(100%+8px)] z-40 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl shadow-slate-950/70">
+                      {searchResults.length ? (
+                        <div className="max-h-[380px] overflow-auto">
+                          {searchResults.map((item) => (
+                            <Link
+                              key={item.id}
+                              href={`/expedientes/${item.id}`}
+                              onClick={() => setShowSearchResults(false)}
+                              className="block border-b border-slate-800 px-4 py-3 transition hover:bg-slate-800/70"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-sm font-semibold text-cyan-300">{item.id}</p>
+                                <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300">
+                                  {item.state}
+                                </span>
+                              </div>
+                              <p className="mt-1 text-sm font-medium text-white">{item.insured}</p>
+                              <p className="mt-1 text-xs text-slate-400">⌂ {item.address || "Sin dirección"}</p>
+                              <div className="mt-1 flex flex-wrap gap-3 text-xs text-slate-500">
+                                <span>◈ {item.company || "Sin compañía"}</span>
+                                <span>◎ {item.operario || "Sin operario"}</span>
+                              </div>
+                            </Link>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="px-4 py-4 text-sm text-slate-400">Sin resultados</p>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
                 <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
                   <div className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-500/20 font-semibold text-cyan-300">JL</div>
                   <div>
