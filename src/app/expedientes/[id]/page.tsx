@@ -73,14 +73,25 @@ const navigation = [
   { label: "Configuración", href: "/configuracion", icon: "⚙" },
 ];
 
-const tabs = [
-  "Resumen",
-  "Actuaciones",
-  "Fotografías",
-  "Presupuesto",
-  "Informes",
-  "Facturación",
-];
+const tabs = ["Resumen", "Actuaciones", "Fotografías", "Documentos", "Historial"];
+
+const getStateBadgeClass = (state: string) => {
+  if (state === "Cerrado") return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
+  if (state === "Pendiente autorización") return "border-rose-500/30 bg-rose-500/10 text-rose-300";
+  if (state === "Pendiente presupuesto") return "border-violet-500/30 bg-violet-500/10 text-violet-300";
+  if (state === "Pendiente fotos") return "border-fuchsia-500/30 bg-fuchsia-500/10 text-fuchsia-300";
+  if (state === "En domicilio") return "border-orange-500/30 bg-orange-500/10 text-orange-300";
+  if (state === "En camino") return "border-amber-500/30 bg-amber-500/10 text-amber-300";
+  if (state === "Asignado") return "border-cyan-500/30 bg-cyan-500/10 text-cyan-300";
+  if (state === "Llamar asegurado") return "border-indigo-500/30 bg-indigo-500/10 text-indigo-300";
+  return "border-sky-500/30 bg-sky-500/10 text-sky-300";
+};
+
+const getPriorityBadgeClass = (priority?: string) => {
+  if (priority === "Alta") return "border-rose-500/30 bg-rose-500/10 text-rose-300";
+  if (priority === "Baja") return "border-emerald-500/30 bg-emerald-500/10 text-emerald-300";
+  return "border-amber-500/30 bg-amber-500/10 text-amber-300";
+};
 
 export default function ExpedienteDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -442,6 +453,9 @@ const payload = await response.json();
   const callUrl = sanitizePhone(expediente.phone) ? `tel:${sanitizePhone(expediente.phone)}` : "";
   const mapsQuery = [expediente.address, expediente.city, expediente.province].filter(Boolean).join(", ");
   const mapsUrl = mapsQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}` : "";
+  const handlePrint = () => {
+    window.print();
+  };
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -505,79 +519,115 @@ const payload = await response.json();
 
           <main className="p-6 lg:p-8">
             <section className="rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-lg shadow-slate-950/40">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div>
-                  <p className="text-sm text-slate-400">Expediente profesional</p>
-                  <h3 className="text-2xl font-semibold text-white">{expediente.insured}</h3>
-                  <p className="mt-2 text-sm text-slate-400">{expediente.address}</p>
-                </div>
-                <div className="flex flex-wrap gap-3">
-                  <div className="rounded-2xl border border-cyan-500/20 bg-cyan-500/10 px-4 py-3">
-                    <p className="text-sm text-cyan-300">Estado actual</p>
-                    <p className="text-lg font-semibold text-white">{expediente.state}</p>
+              <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
+                <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm text-slate-400">Ficha operativa profesional</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <h3 className="text-2xl font-semibold text-white">{expediente.id}</h3>
+                      <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getStateBadgeClass(expediente.state)}`}>
+                        Estado: {expediente.state}
+                      </span>
+                      <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getPriorityBadgeClass(expediente.priority)}`}>
+                        Prioridad: {expediente.priority || "Media"}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-lg font-semibold text-white">{expediente.insured}</p>
+
+                    <div className="mt-4 grid gap-2 text-sm text-slate-300 md:grid-cols-2 xl:grid-cols-4">
+                      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+                        <p className="text-xs text-slate-500">◈ Compañía</p>
+                        <p className="mt-0.5 font-medium text-slate-100">{expediente.company || "Sin compañía"}</p>
+                      </div>
+                      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+                        <p className="text-xs text-slate-500">☏ Teléfono</p>
+                        <p className="mt-0.5 font-medium text-slate-100">{expediente.phone || "Sin teléfono"}</p>
+                      </div>
+                      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+                        <p className="text-xs text-slate-500">◎ Operario</p>
+                        <p className="mt-0.5 font-medium text-slate-100">{expediente.operario || "Sin asignar"}</p>
+                      </div>
+                      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2">
+                        <p className="text-xs text-slate-500">◷ Fecha de visita</p>
+                        <p className="mt-0.5 font-medium text-slate-100">{expediente.visitDate || "Sin fecha"}</p>
+                      </div>
+                      <div className="rounded-xl border border-slate-800 bg-slate-900/70 px-3 py-2 md:col-span-2 xl:col-span-4">
+                        <p className="text-xs text-slate-500">⌂ Dirección</p>
+                        <p className="mt-0.5 font-medium text-slate-100">{expediente.address || "Sin dirección"}</p>
+                      </div>
+                    </div>
                   </div>
-                  <button
-                    onClick={() => {
-                      setActiveTab("Resumen");
-                      setBeforeEdit({ ...expediente });
-                      setIsEditing(true);
-                    }}
-                    className="rounded-2xl border border-slate-700 px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-slate-800"
-                  >
-                    Editar expediente
-                  </button>
-                  {whatsappUrl ? (
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-2xl border border-emerald-700/70 px-4 py-3 text-sm font-semibold text-emerald-300 hover:bg-emerald-900/20"
+
+                  <div className="flex w-full flex-wrap gap-2 xl:w-auto xl:max-w-[360px] xl:justify-end">
+                    {callUrl ? (
+                      <a
+                        href={callUrl}
+                        className="rounded-xl border border-sky-700/70 px-3 py-2 text-sm font-semibold text-sky-300 hover:bg-sky-900/20"
+                      >
+                        ☏ Llamar
+                      </a>
+                    ) : (
+                      <button disabled className="rounded-xl border border-sky-900/60 px-3 py-2 text-sm font-semibold text-sky-900/80">
+                        ☏ Llamar
+                      </button>
+                    )}
+                    {whatsappUrl ? (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-xl border border-emerald-700/70 px-3 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-900/20"
+                      >
+                        ◉ WhatsApp
+                      </a>
+                    ) : (
+                      <button disabled className="rounded-xl border border-emerald-900/60 px-3 py-2 text-sm font-semibold text-emerald-900/80">
+                        ◉ WhatsApp
+                      </button>
+                    )}
+                    {mapsUrl ? (
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="rounded-xl border border-amber-700/70 px-3 py-2 text-sm font-semibold text-amber-300 hover:bg-amber-900/20"
+                      >
+                        ◍ Google Maps
+                      </a>
+                    ) : (
+                      <button disabled className="rounded-xl border border-amber-900/60 px-3 py-2 text-sm font-semibold text-amber-900/80">
+                        ◍ Google Maps
+                      </button>
+                    )}
+                    <button
+                      onClick={handlePrint}
+                      className="rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800"
                     >
-                      WhatsApp asegurado
-                    </a>
-                  ) : (
-                    <button disabled className="rounded-2xl border border-emerald-900/60 px-4 py-3 text-sm font-semibold text-emerald-900/80">
-                      WhatsApp asegurado
+                      ◫ Imprimir
                     </button>
-                  )}
-                  {callUrl ? (
-                    <a
-                      href={callUrl}
-                      className="rounded-2xl border border-sky-700/70 px-4 py-3 text-sm font-semibold text-sky-300 hover:bg-sky-900/20"
+                    <button
+                      onClick={() => {
+                        setActiveTab("Resumen");
+                        setBeforeEdit({ ...expediente });
+                        setIsEditing(true);
+                      }}
+                      className="rounded-xl border border-slate-700 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
                     >
-                      Llamar asegurado
-                    </a>
-                  ) : (
-                    <button disabled className="rounded-2xl border border-sky-900/60 px-4 py-3 text-sm font-semibold text-sky-900/80">
-                      Llamar asegurado
+                      Editar expediente
                     </button>
-                  )}
-                  {mapsUrl ? (
-                    <a
-                      href={mapsUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="rounded-2xl border border-amber-700/70 px-4 py-3 text-sm font-semibold text-amber-300 hover:bg-amber-900/20"
+                    <button
+                      onClick={handleAssignOperario}
+                      className="rounded-xl bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-500"
                     >
-                      Abrir Maps
-                    </a>
-                  ) : (
-                    <button disabled className="rounded-2xl border border-amber-900/60 px-4 py-3 text-sm font-semibold text-amber-900/80">
-                      Abrir Maps
+                      Asignar operario
                     </button>
-                  )}
-                  <button
-                    onClick={handleAssignOperario}
-                    className="rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-500"
-                  >
-                    Asignar operario
-                  </button>
-                  <button
-                    onClick={handleCloseExpediente}
-                    className="rounded-2xl bg-rose-600 px-4 py-3 text-sm font-semibold text-white hover:bg-rose-500"
-                  >
-                    Cerrar expediente
-                  </button>
+                    <button
+                      onClick={handleCloseExpediente}
+                      className="rounded-xl bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500"
+                    >
+                      Cerrar expediente
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -776,18 +826,6 @@ const payload = await response.json();
                       </div>
                     ) : null}
 
-                    <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-4">
-                      <h4 className="text-base font-semibold text-white">Cronología del expediente</h4>
-                      <p className="mt-1 text-xs text-slate-400">Registro automático de acciones (más reciente primero)</p>
-                      <div className="mt-4 space-y-2">
-                        {timeline.map((entry) => (
-                          <div key={entry.id} className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-                            <p className="text-sm text-slate-200">{entry.description}</p>
-                            <p className="mt-1 text-xs text-slate-500">{entry.date} · {entry.time} · {entry.user}</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
                   </div>
 
                   <div className="space-y-4">
@@ -1057,53 +1095,66 @@ const payload = await response.json();
                 </div>
               )}
 
-              {activeTab === "Presupuesto" && (
-                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                  <p className="text-sm text-slate-400">Presupuestos asociados</p>
-                  <div className="mt-4">
-                    <button
-                      onClick={markBudgetCreated}
-                      className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-                    >
-                      Crear presupuesto
-                    </button>
+              {activeTab === "Documentos" && (
+                <div className="mt-6 grid gap-4 xl:grid-cols-3">
+                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
+                    <p className="text-sm text-slate-400">Presupuestos asociados</p>
+                    <div className="mt-4">
+                      <button
+                        onClick={markBudgetCreated}
+                        className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                      >
+                        Crear presupuesto
+                      </button>
+                    </div>
+                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
+                      No hay presupuestos cargados todavía.
+                    </div>
                   </div>
-                  <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
-                    No hay presupuestos cargados todavía.
+
+                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
+                    <p className="text-sm text-slate-400">Informes de la intervención</p>
+                    <div className="mt-4">
+                      <button
+                        onClick={markReportGenerated}
+                        className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                      >
+                        Generar informe
+                      </button>
+                    </div>
+                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
+                      El informe de visita se generará aquí.
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
+                    <p className="text-sm text-slate-400">Facturación</p>
+                    <div className="mt-4">
+                      <button
+                        onClick={markInvoiceCreated}
+                        className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                      >
+                        Crear factura
+                      </button>
+                    </div>
+                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
+                      Próximamente podrá gestionarse el detalle económico del expediente.
+                    </div>
                   </div>
                 </div>
               )}
 
-              {activeTab === "Informes" && (
-                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                  <p className="text-sm text-slate-400">Informes de la intervención</p>
-                  <div className="mt-4">
-                    <button
-                      onClick={markReportGenerated}
-                      className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-                    >
-                      Generar informe
-                    </button>
-                  </div>
-                  <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
-                    El informe de visita se generará aquí.
-                  </div>
-                </div>
-              )}
-
-              {activeTab === "Facturación" && (
-                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                  <p className="text-sm text-slate-400">Facturación</p>
-                  <div className="mt-4">
-                    <button
-                      onClick={markInvoiceCreated}
-                      className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-                    >
-                      Crear factura
-                    </button>
-                  </div>
-                  <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
-                    Próximamente podrá gestionarse el detalle económico del expediente.
+              {activeTab === "Historial" && (
+                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
+                  <h4 className="text-base font-semibold text-white">Cronología del expediente</h4>
+                  <p className="mt-1 text-xs text-slate-400">Registro automático de acciones (más reciente primero)</p>
+                  <div className="mt-4 space-y-2">
+                    {timeline.map((entry) => (
+                      <div key={entry.id} className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
+                        <p className="text-sm text-slate-200">{entry.description}</p>
+                        <p className="mt-1 text-xs text-slate-500">{entry.date} · {entry.time} · {entry.user}</p>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
