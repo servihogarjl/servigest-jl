@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import type { Expediente } from "../../erp-data";
 import { useErp } from "../../providers";
 
@@ -34,6 +34,12 @@ type LocalPhoto = {
   categoria: PhotoCategory;
   filename: string;
   url: string;
+  createdAt: string;
+};
+
+type LocalAttachment = {
+  id: string;
+  filename: string;
   createdAt: string;
 };
 
@@ -147,6 +153,11 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
   const [expandedPhoto, setExpandedPhoto] = useState<LocalPhoto | null>(null);
   const [photosLoading, setPhotosLoading] = useState(false);
   const [reportGeneratedAtLocal, setReportGeneratedAtLocal] = useState<string | null>(null);
+  const [budgetGeneratedAtLocal, setBudgetGeneratedAtLocal] = useState<string | null>(null);
+  const [invoiceGeneratedAtLocal, setInvoiceGeneratedAtLocal] = useState<string | null>(null);
+  const [attachments, setAttachments] = useState<LocalAttachment[]>([]);
+  const [showAttachmentList, setShowAttachmentList] = useState(false);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const now = new Date();
@@ -449,14 +460,70 @@ const payload = await response.json();
     setExpediente((current) => ({ ...current, facturacion: "Creada" }));
   };
 
+  const getNowLabel = () => {
+    const now = new Date();
+    return `${formatDate(now)} ${formatTime(now)}`;
+  };
+
+  const handleCreateBudget = () => {
+    markBudgetCreated();
+    setBudgetGeneratedAtLocal(getNowLabel());
+  };
+
+  const handleCreateInvoice = () => {
+    markInvoiceCreated();
+    setInvoiceGeneratedAtLocal(getNowLabel());
+  };
+
+  const handlePrintIntervention = () => {
+    openPrintableReport(true);
+  };
+
+  const handleOpenAttachmentPicker = () => {
+    attachmentInputRef.current?.click();
+  };
+
+  const handleAttachmentSelection = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = event.target.files ? Array.from(event.target.files) : [];
+    if (!selectedFiles.length) {
+      return;
+    }
+
+    const nowLabel = getNowLabel();
+    const newItems = selectedFiles.map((file) => ({
+      id: crypto.randomUUID(),
+      filename: file.name,
+      createdAt: nowLabel,
+    }));
+
+    setAttachments((current) => [...newItems, ...current]);
+    setShowAttachmentList(true);
+    event.currentTarget.value = "";
+  };
+
   const sanitizePhone = (value?: string) => (value || "").replace(/[^\d+]/g, "");
   const whatsappUrl = sanitizePhone(expediente.phone) ? `https://wa.me/${sanitizePhone(expediente.phone).replace(/^\+/, "")}` : "";
   const callUrl = sanitizePhone(expediente.phone) ? `tel:${sanitizePhone(expediente.phone)}` : "";
   const mapsQuery = [expediente.address, expediente.city, expediente.province].filter(Boolean).join(", ");
   const mapsUrl = mapsQuery ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}` : "";
   const informeGenerado = expediente.informes === "Generado";
+  const presupuestoGenerado = expediente.presupuesto === "Creado";
+  const facturaGenerada = expediente.facturacion === "Creada";
   const reportGeneratedAt = Reflect.get(expediente as object, "reportGeneratedAt");
   const reportGeneratedAtLabel = reportGeneratedAtLocal || (typeof reportGeneratedAt === "string" && reportGeneratedAt ? reportGeneratedAt : "Sin fecha");
+  const presupuestoFecha = budgetGeneratedAtLocal || "Sin fecha";
+  const facturaFecha = invoiceGeneratedAtLocal || "Sin fecha";
+  const totalPhotos = Object.values(photosByCategory).reduce((acc, item) => acc + item.length, 0);
+  const photosStatusLabel = totalPhotos ? `${totalPhotos} cargadas` : "Pendiente";
+  const photosDateLabel = totalPhotos
+    ? formatDate(new Date(Math.max(...Object.values(photosByCategory).flat().map((photo) => new Date(photo.createdAt).getTime()))))
+    : "Sin fecha";
+  const attachmentsStatusLabel = attachments.length ? `${attachments.length} adjuntos` : "Pendiente";
+  const attachmentsDateLabel = attachments.length ? attachments[0].createdAt : "Sin fecha";
+  const getDocStatusClass = (isReady: boolean) =>
+    isReady
+      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+      : "border-amber-500/30 bg-amber-500/10 text-amber-300";
 
   const escapeHtml = (value?: string) => {
     if (!value) return "";
@@ -1546,77 +1613,181 @@ const payload = await response.json();
               )}
 
               {activeTab === "Documentos" && (
-                <div className="mt-6 grid gap-4 xl:grid-cols-3">
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                    <p className="text-sm text-slate-400">Presupuestos asociados</p>
-                    <div className="mt-4">
-                      <button
-                        onClick={markBudgetCreated}
-                        className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-                      >
-                        Crear presupuesto
-                      </button>
+                <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <article className="rounded-2xl border border-cyan-500/20 bg-slate-950/70 p-5 shadow-lg shadow-cyan-950/20">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-cyan-300">◫ Presupuesto</p>
+                        <p className="mt-1 text-xs text-slate-500">Propuesta económica del servicio</p>
+                      </div>
+                      <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${getDocStatusClass(presupuestoGenerado)}`}>
+                        {presupuestoGenerado ? "Creado" : "Pendiente"}
+                      </span>
                     </div>
-                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
-                      No hay presupuestos cargados todavía.
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                    <p className="text-sm text-slate-400">Informe de intervención</p>
-
+                    <p className="mt-3 text-xs text-slate-500">Fecha</p>
+                    <p className="text-sm text-slate-200">{presupuestoGenerado ? presupuestoFecha : "Sin fecha"}</p>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <button
-                        onClick={handleGenerateReportPdf}
-                        className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                        onClick={handleCreateBudget}
+                        className="rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
                       >
-                        Generar informe PDF
+                        Crear
                       </button>
                       <button
                         type="button"
                         onClick={handlePreviewReport}
-                        className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-800"
+                        className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                      >
+                        Vista previa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePrintIntervention}
+                        className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                      >
+                        Imprimir
+                      </button>
+                    </div>
+                  </article>
+
+                  <article className="rounded-2xl border border-blue-500/20 bg-slate-950/70 p-5 shadow-lg shadow-blue-950/20">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-blue-300">▣ Informe de intervención</p>
+                        <p className="mt-1 text-xs text-slate-500">Documento técnico completo</p>
+                      </div>
+                      <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${getDocStatusClass(informeGenerado)}`}>
+                        {informeGenerado ? "Generado" : "Pendiente"}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-xs text-slate-500">Fecha</p>
+                    <p className="text-sm text-slate-200">{informeGenerado ? reportGeneratedAtLabel : "Sin fecha"}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        onClick={handleGenerateReportPdf}
+                        className="rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+                      >
+                        Generar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePreviewReport}
+                        className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                      >
+                        Vista previa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePrintIntervention}
+                        className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                      >
+                        Imprimir
+                      </button>
+                    </div>
+                  </article>
+
+                  <article className="rounded-2xl border border-violet-500/20 bg-slate-950/70 p-5 shadow-lg shadow-violet-950/20">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-violet-300">◧ Factura</p>
+                        <p className="mt-1 text-xs text-slate-500">Documento económico final</p>
+                      </div>
+                      <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${getDocStatusClass(facturaGenerada)}`}>
+                        {facturaGenerada ? "Creada" : "Pendiente"}
+                      </span>
+                    </div>
+                    <p className="mt-3 text-xs text-slate-500">Fecha</p>
+                    <p className="text-sm text-slate-200">{facturaGenerada ? facturaFecha : "Sin fecha"}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        onClick={handleCreateInvoice}
+                        className="rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+                      >
+                        Crear
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePreviewReport}
+                        className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
                       >
                         Vista previa
                       </button>
                     </div>
+                  </article>
 
-                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm text-slate-400">Estado del informe</p>
-                        <span
-                          className={`rounded-full border px-3 py-1 text-xs font-semibold ${
-                            informeGenerado
-                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                              : "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                          }`}
-                        >
-                          {informeGenerado ? "Generado" : "Pendiente"}
-                        </span>
+                  <article className="rounded-2xl border border-emerald-500/20 bg-slate-950/70 p-5 shadow-lg shadow-emerald-950/20">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-emerald-300">◍ Fotografías</p>
+                        <p className="mt-1 text-xs text-slate-500">Galería visual del expediente</p>
                       </div>
-                      <p className="mt-3 text-xs text-slate-500">Fecha de generación</p>
-                      <p className="text-sm text-slate-200">{informeGenerado ? reportGeneratedAtLabel : "Sin fecha"}</p>
+                      <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${getDocStatusClass(totalPhotos > 0)}`}>
+                        {photosStatusLabel}
+                      </span>
                     </div>
-
-                    <p className="mt-4 rounded-xl border border-slate-800 bg-slate-900/80 px-3 py-3 text-sm text-slate-300">
-                      El informe incluirá datos del expediente, actuaciones, fotografías y firma del cliente.
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-6">
-                    <p className="text-sm text-slate-400">Facturación</p>
-                    <div className="mt-4">
+                    <p className="mt-3 text-xs text-slate-500">Fecha</p>
+                    <p className="text-sm text-slate-200">{photosDateLabel}</p>
+                    <div className="mt-4 flex flex-wrap gap-2">
                       <button
-                        onClick={markInvoiceCreated}
-                        className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
+                        type="button"
+                        onClick={() => setActiveTab("Fotografías")}
+                        className="rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
                       >
-                        Crear factura
+                        Abrir galería
                       </button>
                     </div>
-                    <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
-                      Próximamente podrá gestionarse el detalle económico del expediente.
+                  </article>
+
+                  <article className="rounded-2xl border border-amber-500/20 bg-slate-950/70 p-5 shadow-lg shadow-amber-950/20 md:col-span-2 xl:col-span-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-amber-300">◌ Archivos adjuntos</p>
+                        <p className="mt-1 text-xs text-slate-500">Recibos, partes y documentos extra</p>
+                      </div>
+                      <span className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${getDocStatusClass(attachments.length > 0)}`}>
+                        {attachmentsStatusLabel}
+                      </span>
                     </div>
-                  </div>
+                    <p className="mt-3 text-xs text-slate-500">Fecha</p>
+                    <p className="text-sm text-slate-200">{attachmentsDateLabel}</p>
+                    <input
+                      ref={attachmentInputRef}
+                      type="file"
+                      multiple
+                      className="hidden"
+                      onChange={handleAttachmentSelection}
+                    />
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={handleOpenAttachmentPicker}
+                        className="rounded-xl bg-cyan-500 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+                      >
+                        Subir archivo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowAttachmentList((current) => !current)}
+                        className="rounded-xl border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                      >
+                        Ver archivos
+                      </button>
+                    </div>
+                    {showAttachmentList ? (
+                      <div className="mt-3 max-h-36 space-y-1 overflow-auto rounded-xl border border-slate-800 bg-slate-900/70 p-2">
+                        {attachments.length ? (
+                          attachments.map((item) => (
+                            <div key={item.id} className="rounded-lg border border-slate-800 bg-slate-950/80 px-2 py-1.5">
+                              <p className="truncate text-xs font-medium text-slate-200">{item.filename}</p>
+                              <p className="text-[11px] text-slate-500">{item.createdAt}</p>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="text-xs text-slate-500">No hay archivos adjuntos.</p>
+                        )}
+                      </div>
+                    ) : null}
+                  </article>
                 </div>
               )}
 
