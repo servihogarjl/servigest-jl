@@ -83,25 +83,29 @@ export default function Home() {
           time: item.time || "--:--",
           title: item.title,
           expedienteId: item.expedienteId,
-        };
-      })
-      .filter((value): value is { id: string; fecha: Date; time: string; title: string; expedienteId?: string } => Boolean(value))
-      .filter((item) => startOfDay(item.fecha).getTime() >= today.getTime())
-      .sort((a, b) => a.fecha.getTime() - b.fecha.getTime() || a.time.localeCompare(b.time))
-      .slice(0, 6)
-      .map((item) => {
-        const expediente = expedientes.find((row) => row.id === item.expedienteId);
-        return {
-          id: item.id,
-          fechaLabel: formatDate(item.fecha),
-          time: item.time,
-          title: item.title,
-          insured: expediente?.insured || "Sin asegurado",
-          company: expediente?.company || "Sin compañía",
-          address: expediente?.address || "Sin dirección",
-        };
-      });
+          };
+  })
+  .filter((item) => item !== null)
+  .filter((item) => startOfDay(item!.fecha).getTime() >= today.getTime())
+  .sort(
+    (a, b) =>
+      a!.fecha.getTime() - b!.fecha.getTime() ||
+      a!.time.localeCompare(b!.time)
+  )
+  .slice(0, 6)
+  .map((item) => {
+    const expediente = expedientes.find((row) => row.id === item!.expedienteId);
 
+    return {
+      id: item!.id,
+      fechaLabel: formatDate(item!.fecha),
+      time: item!.time,
+      title: item!.title,
+      insured: expediente?.insured || "Sin asegurado",
+      company: expediente?.company || "Sin compañía",
+      address: expediente?.address || "Sin dirección",
+    };
+  });
     const recentActivity = expedientes
       .flatMap((expediente) =>
         (expediente.actuaciones || []).map((actuacion, index) => ({

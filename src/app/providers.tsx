@@ -66,13 +66,17 @@ function loadInitialState(): ERPState {
 }
 
 export function ErpProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<ERPState>(loadInitialState);
-
+  const [state, setState] = useState<ERPState>(initialERPState);
+const [isLoaded, setIsLoaded] = useState(false);
+useEffect(() => {
+  setState(loadInitialState());
+  setIsLoaded(true);
+}, []);
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    }
-  }, [state]);
+  if (typeof window !== "undefined" && isLoaded) {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+}, [state, isLoaded]);
 
   const addClient = (client: {
     name: string;

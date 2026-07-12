@@ -100,14 +100,14 @@ export async function POST(request: Request) {
     const originalName = sanitizeFilename(file.name || "foto");
     const extension = path.extname(originalName) || ".jpg";
     const baseName = path.basename(originalName, extension) || "foto";
-    const filename = `${Date.now()}-${randomUUID()}-${baseName}${extension}`;
+  const filename = `${crypto.randomUUID()}-${baseName}${extension}`;
 
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-    const absoluteTarget = path.join(uploadsAbsoluteDir, filename);
+   const absoluteTarget = path.join(uploadsAbsoluteDir, filename);
     await writeFile(absoluteTarget, buffer);
 
-    const fileUrl = `/${uploadsRelativeDir.replace(/\\/g, "/")}/${filename}`;
+   const fileUrl = `/${uploadsRelativeDir.replace(/\\/g, "/")}/${filename}`;
 
     const fotografia = await prisma.fotografia.create({
       data: {

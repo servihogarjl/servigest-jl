@@ -5,7 +5,9 @@ import { notFound } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import type { Expediente } from "../../erp-data";
 import { useErp } from "../../providers";
-
+import { ExpedienteHistorial } from "../../components/ExpedienteHistorial";
+import { ExpedienteFotografias } from "../../components/ExpedienteFotografias";
+import { ExpedienteActuaciones } from "../../components/ExpedienteActuaciones";
 type TimelineEntry = {
   id: string;
   description: string;
@@ -100,7 +102,9 @@ const getPriorityBadgeClass = (priority?: string) => {
 };
 
 export default function ExpedienteDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params);
+
+const { id } = use(params);
+ 
   const { expedientes, operarios, updateExpediente, closeExpediente, assignOperarioToExpediente } = useErp();
   const baseExpediente = expedientes.find((item) => {
     const numeroExpediente = Reflect.get(item as object, "numeroExpediente");
@@ -163,9 +167,10 @@ export default function ExpedienteDetailPage({ params }: { params: Promise<{ id:
     const now = new Date();
     setTimeline([
       {
-        id: `${Date.now()}-opened`,
+        id: crypto.randomUUID(),
         description: "Se abre el expediente.",
-        date: formatDate(now),
+        date: now.toISOString(),
+        
         time: formatTime(now),
         user: APP_USER,
       },
@@ -233,7 +238,7 @@ const payload = await response.json();
     const now = new Date();
     setTimeline((current) => [
       {
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+       id: crypto.randomUUID(),
         description,
         date: formatDate(now),
         time: formatTime(now),
@@ -296,7 +301,7 @@ const payload = await response.json();
 
   const handleCloseExpediente = () => {
     closeExpediente(expediente.id);
-    setExpediente((current) => ({ ...current, state: "Cerrado" }));
+    setExpediente((current: any) => ({ ...current, state: "Cerrado" }));
   };
 
   const handleAssignOperario = () => {
@@ -304,7 +309,7 @@ const payload = await response.json();
     if (defaultOperario) {
       assignOperarioToExpediente(expediente.id, defaultOperario.id);
     }
-    setExpediente((current) => ({ ...current, state: "Asignado" }));
+    setExpediente((current: any) => ({ ...current, state: "Asignado" }));
   };
 
   const addActuacion = () => {
@@ -371,7 +376,7 @@ const payload = await response.json();
   const handleDuplicateActuacion = (actuacion: LocalActuacion) => {
     const duplicated: LocalActuacion = {
       ...actuacion,
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+     id: crypto.randomUUID(),
     };
     syncActuaciones([duplicated, ...actuaciones]);
     addTimelineEntry("Actuación duplicada.");
@@ -420,7 +425,7 @@ const payload = await response.json();
       });
 
       const uploaded = await Promise.all(uploads);
-      setPhotosByCategory((current) => ({
+      setPhotosByCategory((current: any) => ({
         ...current,
         [category]: [...uploaded, ...current[category]],
       }));
@@ -430,6 +435,8 @@ const payload = await response.json();
       setPhotosLoading(false);
     }
   };
+
+ 
 
   const handleDeletePhoto = async (category: PhotoCategory, photoId: string) => {
     const confirmed = window.confirm("¿Eliminar fotografía?");
@@ -441,24 +448,32 @@ const payload = await response.json();
       return;
     }
 
-    setPhotosByCategory((current) => ({
-      ...current,
-      [category]: current[category].filter((item) => item.id !== photoId),
-    }));
-    setExpandedPhoto((current) => (current?.id === photoId ? null : current));
-  };
+   setPhotosByCategory((current: any) => ({
+  ...current,
+  [category]: current[category].filter(
+    (item: any) => item.id !== photoId
+  ),
+}));
+
+setExpandedPhoto((current: any) =>
+  current?.id === photoId ? null : current
+);
 
   const markBudgetCreated = () => {
-    setExpediente((current) => ({ ...current, presupuesto: "Creado" }));
+    setExpediente((current: any) => ({ ...current, presupuesto: "Creado" }));
   };
 
   const markReportGenerated = () => {
-    setExpediente((current) => ({ ...current, informes: "Generado" }));
+    setExpediente((current: any) => ({ ...current, informes: "Generado" }));
   };
+  
+
+  
 
   const markInvoiceCreated = () => {
-    setExpediente((current) => ({ ...current, facturacion: "Creada" }));
-  };
+    setExpediente((current: any) => ({ ...current, facturacion: "Creada" }));
+};
+  
 
   const getNowLabel = () => {
     const now = new Date();
@@ -474,6 +489,7 @@ const payload = await response.json();
     markInvoiceCreated();
     setInvoiceGeneratedAtLocal(getNowLabel());
   };
+
 
   const handlePrintIntervention = () => {
     openPrintableReport(true);
@@ -1369,248 +1385,37 @@ const payload = await response.json();
                 </div>
               )}
 
-              {activeTab === "Actuaciones" && (
-                <div className="mt-6 grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-lg font-semibold text-white">{editingActuacionId ? "Editar actuación" : "Nueva actuación"}</h4>
-                      <button
-                        onClick={() => {
-                          resetActuacionForm();
-                          setShowActuacionForm(true);
-                        }}
-                        className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-                      >
-                        Nueva actuación
-                      </button>
-                    </div>
-                    {showActuacionForm && (
-                      <div className="mt-4 space-y-3">
-                        <div className="grid gap-3 md:grid-cols-2">
-                          <label className="text-sm text-slate-300">
-                            <span className="mb-1 block text-slate-500">Fecha</span>
-                            <input
-                              type="date"
-                              value={newActuacion.fecha}
-                              onChange={(event) => setNewActuacion((current) => ({ ...current, fecha: event.target.value }))}
-                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                            />
-                          </label>
-                          <label className="text-sm text-slate-300">
-                            <span className="mb-1 block text-slate-500">Operario</span>
-                            <select
-                              value={newActuacion.operario}
-                              onChange={(event) => setNewActuacion((current) => ({ ...current, operario: event.target.value }))}
-                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                            >
-                              {operarios.map((operario) => (
-                                <option key={operario.id} value={operario.name}>
-                                  {operario.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-                        <div className="grid gap-3 md:grid-cols-2">
-                          <label className="text-sm text-slate-300">
-                            <span className="mb-1 block text-slate-500">Hora inicio</span>
-                            <input
-                              type="time"
-                              value={newActuacion.horaInicio}
-                              onChange={(event) => setNewActuacion((current) => ({ ...current, horaInicio: event.target.value }))}
-                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                            />
-                          </label>
-                          <label className="text-sm text-slate-300">
-                            <span className="mb-1 block text-slate-500">Hora fin</span>
-                            <input
-                              type="time"
-                              value={newActuacion.horaFin}
-                              onChange={(event) => setNewActuacion((current) => ({ ...current, horaFin: event.target.value }))}
-                              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                            />
-                          </label>
-                        </div>
-                        <label className="text-sm text-slate-300">
-                          <span className="mb-1 block text-slate-500">Estado</span>
-                          <select
-                            value={newActuacion.estadoActuacion}
-                            onChange={(event) => setNewActuacion((current) => ({ ...current, estadoActuacion: event.target.value as LocalActuacion["estadoActuacion"] }))}
-                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                          >
-                            <option value="Pendiente">Pendiente</option>
-                            <option value="En curso">En curso</option>
-                            <option value="Finalizada">Finalizada</option>
-                          </select>
-                        </label>
-                        <label className="text-sm text-slate-300">
-                          <span className="mb-1 block text-slate-500">Trabajo realizado</span>
-                          <textarea
-                            value={newActuacion.trabajoRealizado}
-                            onChange={(event) => setNewActuacion((current) => ({ ...current, trabajoRealizado: event.target.value }))}
-                            rows={4}
-                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                          />
-                        </label>
-                        <label className="text-sm text-slate-300">
-                          <span className="mb-1 block text-slate-500">Material utilizado</span>
-                          <textarea
-                            value={newActuacion.materialUtilizado}
-                            onChange={(event) => setNewActuacion((current) => ({ ...current, materialUtilizado: event.target.value }))}
-                            rows={3}
-                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                          />
-                        </label>
-                        <label className="text-sm text-slate-300">
-                          <span className="mb-1 block text-slate-500">Observaciones</span>
-                          <textarea
-                            value={newActuacion.observaciones}
-                            onChange={(event) => setNewActuacion((current) => ({ ...current, observaciones: event.target.value }))}
-                            rows={3}
-                            className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white"
-                          />
-                        </label>
-                        <div className="flex items-center gap-3">
-                          <button
-                            onClick={addActuacion}
-                            className="rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400"
-                          >
-                            {editingActuacionId ? "Actualizar actuación" : "Guardar actuación"}
-                          </button>
-                          <button
-                            onClick={() => {
-                              resetActuacionForm();
-                              setShowActuacionForm(false);
-                            }}
-                            className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-semibold text-slate-300 hover:bg-slate-800"
-                          >
-                            Cancelar
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
+             {activeTab === "Actuaciones" && (
+  <ExpedienteActuaciones
+    actuaciones={actuaciones}
+    editingActuacionId={editingActuacionId}
+    showActuacionForm={showActuacionForm}
+    resetActuacionForm={resetActuacionForm}
+    setShowActuacionForm={setShowActuacionForm}
+    newActuacion={newActuacion}
+    setNewActuacion={setNewActuacion}
+    operarios={operarios}
+    addActuacion={addActuacion}
+    handleEditActuacion={handleEditActuacion}
+    handleDuplicateActuacion={handleDuplicateActuacion}
+    handleDeleteActuacion={handleDeleteActuacion}
+    getEstadoBadgeClass={getEstadoBadgeClass}
+  />
+)}
 
-                  <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-lg font-semibold text-white">Listado de actuaciones</h4>
-                      <span className="text-sm text-slate-400">Registro local de la ficha</span>
-                    </div>
-                    <div className="mt-4 space-y-3">
-                      {actuaciones.length ? actuaciones.map((actuacion) => (
-                        <article key={actuacion.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
-                            <span>{actuacion.fecha} · {actuacion.horaInicio || "--:--"} - {actuacion.horaFin || "--:--"}</span>
-                            <span className="text-cyan-300">{actuacion.operario}</span>
-                          </div>
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <span className={`rounded-full px-2.5 py-1 text-xs ${getEstadoBadgeClass(actuacion.estadoActuacion)}`}>{actuacion.estadoActuacion}</span>
-                          </div>
-                          <p className="mt-2 text-sm text-slate-200"><span className="text-slate-400">Trabajo:</span> {actuacion.trabajoRealizado}</p>
-                          <p className="mt-1 text-sm text-slate-300"><span className="text-slate-400">Material:</span> {actuacion.materialUtilizado || "Sin material indicado"}</p>
-                          <p className="mt-1 text-sm text-slate-300"><span className="text-slate-400">Observaciones:</span> {actuacion.observaciones || "Sin observaciones"}</p>
-                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
-                            <button
-                              onClick={() => handleEditActuacion(actuacion)}
-                              className="rounded-lg border border-slate-700 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
-                            >
-                              Editar actuación
-                            </button>
-                            <button
-                              onClick={() => handleDuplicateActuacion(actuacion)}
-                              className="rounded-lg border border-cyan-700/70 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-900/20"
-                            >
-                              Duplicar actuación
-                            </button>
-                            <button
-                              onClick={() => handleDeleteActuacion(actuacion.id)}
-                              className="rounded-lg border border-rose-700/70 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-900/20"
-                            >
-                              Eliminar actuación
-                            </button>
-                          </div>
-                        </article>
-                      )) : <div className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-sm text-slate-400">Sin actuaciones registradas.</div>}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === "Fotografías" && (
-                <div className="mt-6 space-y-4">
-                  {photoCategories.map((category) => (
-                    <section key={category.key} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <h4 className="text-base font-semibold text-white">{category.label}</h4>
-                          <p className="text-sm text-slate-400">{photosByCategory[category.key].length} fotografías</p>
-                        </div>
-                        <label className="cursor-pointer rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-cyan-400">
-                          Añadir fotografías
-                          <input
-                            type="file"
-                            multiple
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(event) => {
-                              void handleAddPhotos(category.key, event.target.files);
-                              event.currentTarget.value = "";
-                            }}
-                          />
-                        </label>
-                      </div>
-
-                      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                        {photosByCategory[category.key].length ? photosByCategory[category.key].map((photo) => (
-                          <article key={photo.id} className="rounded-xl border border-slate-800 bg-slate-900 p-3">
-                            <img src={photo.url} alt={photo.filename} className="h-32 w-full rounded-lg object-cover" />
-                            <p className="mt-2 truncate text-sm font-medium text-slate-200">{photo.filename}</p>
-                            <p className="text-xs text-slate-500">{formatDate(new Date(photo.createdAt))} · {formatTime(new Date(photo.createdAt))}</p>
-                            <div className="mt-3 flex items-center gap-2">
-                              <button
-                                onClick={() => setExpandedPhoto(photo)}
-                                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-slate-800"
-                              >
-                                Ampliar
-                              </button>
-                              <button
-                                onClick={() => void handleDeletePhoto(category.key, photo.id)}
-                                className="rounded-lg border border-rose-700/70 px-3 py-1.5 text-xs font-semibold text-rose-300 hover:bg-rose-900/20"
-                              >
-                                Eliminar
-                              </button>
-                            </div>
-                          </article>
-                        )) : (
-                          <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/70 px-3 py-6 text-center text-sm text-slate-500 sm:col-span-2 xl:col-span-3">
-                            {photosLoading ? "Cargando fotografías..." : "Sin fotografías en esta categoría."}
-                          </div>
-                        )}
-                      </div>
-                    </section>
-                  ))}
-
-                  {expandedPhoto ? (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 px-4 py-6 backdrop-blur-sm">
-                      <div className="w-full max-w-5xl rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-2xl shadow-slate-950/70">
-                        <div className="mb-3 flex items-center justify-between gap-3">
-                          <div>
-                            <p className="truncate text-sm font-semibold text-white">{expandedPhoto.filename}</p>
-                            <p className="text-xs text-slate-400">{formatDate(new Date(expandedPhoto.createdAt))} · {formatTime(new Date(expandedPhoto.createdAt))}</p>
-                          </div>
-                          <button
-                            onClick={() => setExpandedPhoto(null)}
-                            className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800"
-                          >
-                            Cerrar
-                          </button>
-                        </div>
-                        <img src={expandedPhoto.url} alt={expandedPhoto.filename} className="max-h-[75vh] w-full rounded-xl object-contain" />
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-              )}
+             {activeTab === "Fotografías" && (
+  <ExpedienteFotografias
+    photoCategories={photoCategories}
+    photosByCategory={photosByCategory}
+    photosLoading={photosLoading}
+    expandedPhoto={expandedPhoto}
+    handleAddPhotos={handleAddPhotos}
+    handleDeletePhoto={handleDeletePhoto}
+    setExpandedPhoto={setExpandedPhoto}
+    formatDate={formatDate}
+    formatTime={formatTime}
+  />
+)}
 
               {activeTab === "Documentos" && (
                 <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -1792,23 +1597,12 @@ const payload = await response.json();
               )}
 
               {activeTab === "Historial" && (
-                <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/70 p-5">
-                  <h4 className="text-base font-semibold text-white">Cronología del expediente</h4>
-                  <p className="mt-1 text-xs text-slate-400">Registro automático de acciones (más reciente primero)</p>
-                  <div className="mt-4 space-y-2">
-                    {timeline.map((entry) => (
-                      <div key={entry.id} className="rounded-xl border border-slate-800 bg-slate-900 px-3 py-2">
-                        <p className="text-sm text-slate-200">{entry.description}</p>
-                        <p className="mt-1 text-xs text-slate-500">{entry.date} · {entry.time} · {entry.user}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+  <ExpedienteHistorial timeline={timeline} />
+)}
             </section>
           </main>
         </div>
       </div>
     </div>
   );
-}
+

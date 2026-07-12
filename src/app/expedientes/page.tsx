@@ -73,7 +73,7 @@ const parseFlexibleDate = (value?: string) => {
 const formatLastUpdate = (date: Date | null) => {
   if (!date) return "Sin actualizaciones";
 
-  const diffMs = Date.now() - date.getTime();
+  const diffMs = new Date().getTime() - date.getTime();
   const diffMinutes = Math.max(1, Math.floor(diffMs / 60000));
 
   if (diffMinutes < 60) return `Hace ${diffMinutes} min`;
